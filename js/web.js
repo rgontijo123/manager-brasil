@@ -59,6 +59,7 @@ MB.web = (() => {
   const criaURL = URL.createObjectURL.bind(URL);
   const TIPO = "audio/x-mb-fala";
   URL.createObjectURL = obj => {
+    if (obj && obj._url) return obj._url;   // voz que mora em outro endereco: toca direto de la
     const u = criaURL(obj);
     if (obj && obj.type === TIPO && obj._fala) falas.set(u, obj._fala);
     return u;
@@ -69,7 +70,9 @@ MB.web = (() => {
   const NUVEM = "__jogo";
   const CHAVE_VOZ = "mb-voz-site";
   const escolha = () => localStorage.getItem(CHAVE_VOZ) || NUVEM;
+  const SERVICO = ((document.querySelector('meta[name="mb-servico"]') || {}).content || "").replace(/\/$/, "");
   const nuvem = { falhas: 0, pausaAte: 0 };
+  const vozFalhou = () => { if (++nuvem.falhas >= 3) { nuvem.falhas = 0; nuvem.pausaAte = Date.now() + 120000; } };
   W.usaNuvem = () => escolha() === NUVEM && Date.now() > nuvem.pausaAte;
   let vozPt = null;
   // nomes comparados sem acento ("Antônio" do Edge)
@@ -94,6 +97,13 @@ MB.web = (() => {
     constructor(d) { this.d = d; this.volume = 1; this.currentTime = 0; this.duration = Math.max(1, d.t.length * 0.068); this.onended = null; this.onerror = null; this.paused = true; }
     play() {
       if (!window.speechSynthesis) { setTimeout(() => this.onerror && this.onerror(), 0); return Promise.resolve(); }
+      if (!vozPt) escolherVoz();
+      if (!vozPt && speechSynthesis.getVoices().length) {   // aparelho sem voz em portugues: so o texto. Nunca narrar com voz de outra lingua (16/12)
+        this.paused = false; const ms = Math.min(4500, 700 + this.d.t.length * 45), t1 = performance.now();
+        this._iv = setInterval(() => { this.currentTime = (performance.now() - t1) / 1000; }, 100);
+        this._vigia = setTimeout(() => { clearInterval(this._iv); this.paused = true; this.currentTime = this.duration; this.onended && this.onended(); }, ms);
+        return Promise.resolve();
+      }
       const u = new SpeechSynthesisUtterance(this.d.t);
       u.lang = "pt-BR"; if (vozPt) u.voice = vozPt;
       const [rate, pitch] = JEITO[this.d.s] || JEITO.normal;
@@ -116,7 +126,12 @@ MB.web = (() => {
     removeEventListener() { }
   }
   const AudioOrig = window.Audio;
-  window.Audio = function (src) { return (src && falas.has(src)) ? new Fala(falas.get(src)) : new AudioOrig(src); };
+  window.Audio = function (src) {
+    if (src && falas.has(src)) return new Fala(falas.get(src));
+    const a = new AudioOrig(src);
+    if (src && SERVICO && String(src).startsWith(SERVICO)) { a.addEventListener("error", vozFalhou, { once: true }); a.addEventListener("playing", () => { nuvem.falhas = 0; }, { once: true }); }
+    return a;
+  };
   window.Audio.prototype = AudioOrig.prototype;
   // celular so libera a voz depois de um toque: o primeiro toque "acorda" o sintetizador
   const acordar = () => { try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) { } document.removeEventListener("pointerdown", acordar, true); };
@@ -126,7 +141,6 @@ MB.web = (() => {
   const fetchOrig = window.fetch.bind(window);
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
   // o jogo pode morar num lugar que so guarda paginas (GitHub): ai as salas, a voz e as noticias ficam no endereco da meta "mb-servico"
-  const SERVICO = ((document.querySelector('meta[name="mb-servico"]') || {}).content || "").replace(/\/$/, "");
   const daRede = (url, init) => fetchOrig(SERVICO + url.pathname + url.search, init);
   window.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : input.url, location.href);
@@ -157,16 +171,20 @@ MB.web = (() => {
           if (dele) { if (dele.aborted) ctl.abort(); else dele.addEventListener("abort", () => ctl.abort(), { once: true }); }
           const tm = setTimeout(() => ctl.abort(), 8000);
           try {
+            if (SERVICO) {   // outro endereco (site no GitHub): o navegador nao deixa LER o som sem autorizacao, mas deixa TOCAR. Aqui so espera ele ficar pronto
+              await fetchOrig(SERVICO + url.pathname + url.search, { signal: ctl.signal, mode: "no-cors" });
+              clearTimeout(tm);
+              return { ok: true, status: 200, blob: async () => ({ _url: SERVICO + url.pathname + url.search }) };
+            }
             const r = await daRede(url, { signal: ctl.signal });
             clearTimeout(tm);
-            if (r.ok && /audio/.test(r.headers.get("Content-Type") || "")) { nuvem.falhas = 0; nuvem.deu = true; return r; }
+            if (r.ok && /audio/.test(r.headers.get("Content-Type") || "")) { nuvem.falhas = 0; return r; }
           } catch (e) {
             clearTimeout(tm);
             if (dele && dele.aborted) throw e;   // o jogo desistiu desta fala: nao troca de voz
           }
           // 3 falhas seguidas (sem internet, servico fora): usa a voz do aparelho por 2 minutos
-          if (SERVICO && !nuvem.deu) nuvem.pausaAte = Date.now() + 18e5;   // em outro endereco e nunca respondeu: nao insiste a cada fala
-          else if (++nuvem.falhas >= 3) { nuvem.falhas = 0; nuvem.pausaAte = Date.now() + 120000; }
+          vozFalhou();
         }
         // 2) a voz do aparelho
         if (!window.speechSynthesis) return json({ erro: "sem voz" }, 503);

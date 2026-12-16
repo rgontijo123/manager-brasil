@@ -20,7 +20,7 @@
     const gesto = (q, tipo, u, seg, pas) => { q.ges = { tipo, u, v: 1 / (seg || DUR), pas: pas || 0 }; };
     const chaveDono = M => { const d = M.dono, k = d && d.l + "-" + d.i; return M.aposGol || M.apitou || M.parado === "intervalo" ? null : k; };
     const toque = (tipo, k) => { if (B.som) B.som(tipo); if (B.diario) B.diario.push({ t: performance.now(), tipo, k, h: B.h, d: B.medir ? B.medir(B, k, tipo) : null }); };   // testes
-    B.estado = () => E;
+    B.estado = () => E; B.alvo = () => E.modo === "solta" ? E.k || E.busca : null;
     // a bola sai do pe (ou da cabeca) de E.k para o jogador k
     function lancar(jog, k, M, alto) {
       const q = jog[k], s = q.s, d = Math.hypot(s.x - B.x, s.z - B.y), longe = d > 22, r = M.vel === "rapido" ? 1.35 : 1;
@@ -120,7 +120,8 @@
       }
       if (E.modo === "solta") {
         prep = null; if (E.troca) { if ((E.troca.quando -= dt) > 0) return; B.x = E.troca.x; B.y = E.troca.z; B.h = 0; E.troca = null; B.salta = true; return; }
-        const k = tem(E.k) ? E.k : alvo, q = jog[k]; if (!q || M.apitou) return;   // depois do apito ninguem vai buscar a bola
+        let k = tem(E.k) ? E.k : alvo; if (k && !tem(E.k) && jog[k]) { if (!jog[E.busca] || E.busca[0] !== k[0]) { let m = Math.hypot(jog[k].s.x - B.x, jog[k].s.z - B.y) - 4; E.busca = k; for (const j in jog) { const o = jog[j], d = Math.hypot(o.s.x - B.x, o.s.z - B.y); if (o.l === jog[k].l && !o.gk && d < m) { m = d; E.busca = j; } } } k = E.busca; }   // bola solta: vai o companheiro mais perto dela
+        const q = jog[k]; if (!q || M.apitou) return;   // depois do apito ninguem vai buscar a bola
         const ang = rumo(q.s.x, q.s.z, B.x, B.y), p = mundo({ x: 0, z: 0, ang }, .6, 0), d = Math.hypot(B.x - q.s.x, B.y - q.s.z);
         if (d > .7) q.d.ang = ang; q.alvoOff = { x: B.x - p.x - q.base.x, z: B.y - p.z - q.base.z };
         if (d < 1 && B.h < .6) { E = { modo: "dono", k, f: d, l: 0, posse: 0 }; toque("busca", k); gesto(q, "dom", .3, .4); }

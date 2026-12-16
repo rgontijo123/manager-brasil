@@ -32,7 +32,48 @@
     const por = (q, p, M, B) => { q.mv = { x: p[0], y: p[1], vx: 0, vy: 0 }; q.off = { x: 0, z: 0 }; q.lanceB = null; q.vel = 0; if (q.s) { q.s.x = null; q.s.ang = Math.atan2(-((B ? B.y : 32) - p[1]), (B ? B.x : 50) - p[0]); } };
     // depois de um corte de imagem: todos ja no lugar deles
     C.saltar = (jog, M, B) => { for (const k in jog) por(jog[k], lugar(M, k), M, B); };
+    // A BOLA E UM IMA (PROMPT_DEVS_bola_ima.md, 16/12: "os jogadores sempre vao atras dela e nao fogem dela"). Bola rolando: quem recebe vem ao
+    // encontro do passe; o marcador mais perto aperta e outros dois fecham atras dele; dois companheiros encostam para receber; o resto do
+    // bloco se aproxima, e perto da bola ninguem corre para longe dela. Devolve o destino de cada um (no campo, como M.pos2d).
+    const campoY = (x, z) => { let a = -12, b = 76; for (let i = 0; i < 14; i++) { const m = (a + b) / 2; if (abre(x, m) < z) a = m; else b = m; } return (a + b) / 2; };
+    const semFugir = (p, v, bx, by, f, r0, r1) => { const dx = bx - v.x, dy = by - v.y, d = Math.hypot(dx, dy); if (d < .5 || d > r1) return; const r = ((p[0] - v.x) * dx + (p[1] - v.y) * dy) / d; if (r < 0) { const w = f * (d < r0 ? 1 : (r1 - d) / (r1 - r0)); p[0] -= dx / d * r * w; p[1] -= dy / d * r * w; } };
+    C.papel = {};
+    const ima = (jog, M, B) => {
+      const E = B && B.estado && B.estado(), dk = E && (E.modo === "dono" ? E.k : E.modo === "voo" ? E.para : E.k || E.busca || (M.dono && M.dono.l + "-" + M.dono.i));
+      if (!E || E.troca || M.apitou || M.aposGol || M.parado || !dk || !jog[dk] || !jog[dk].mv) { C.papel = {}; return null; }
+      const voo = E.modo === "voo", bx = B.x, by = campoY(B.x, B.y), px = voo ? jog[dk].mv.x : bx, py = voo ? jog[dk].mv.y : by, la = +dk[0], velho = C.papel, papel = C.papel = {}, T = {};
+      for (const l of [0, 1]) {
+        const at = l === la, L = [];
+        for (const k in jog) { const q = jog[k], x = x_(M, k); if (+k[0] !== l || q.gk || k === dk || !q.mv || !x || x.saiu) continue; L.push({ k, d: Math.hypot(q.mv.x - px, q.mv.y - py) - (velho[k] ? 2.5 : 0) }); }
+        L.sort((a, b) => a.d - b.d).slice(0, at ? 2 : 3).forEach((o, n) => { if (o.d < (at ? 34 : n ? 26 : 99)) papel[o.k] = (at ? "apoio" : "marca") + (n + 1); });
+      }
+      for (const k in jog) {
+        const q = jog[k], v = q.mv; if (q.gk || !v) continue;
+        const l = +k[0], at = l === la, p = lugar(M, k), pl = papel[k], gx = l ? 100 : 0;
+        if (k === dk) {
+          if (voo) { const dx = bx - v.x, dy = by - v.y, d = Math.hypot(dx, dy) || 1, a = Math.min(2.2, d * .3); p[0] = v.x + dx / d * a; p[1] = v.y + dy / d * a; }   // vem buscar o passe
+          else if (E.modo === "solta") { p[0] = bx; p[1] = by; }
+          T[k] = [p, voo ? .7 : .5, E.modo === "solta" ? .4 : 1]; continue;
+        }
+        if (pl && !at) {   // entre a bola e o gol dele
+          const n = +pl[5], ux = gx - px, uy = 32 - py, u = Math.hypot(ux, uy) || 1, r = n === 1 ? 2 : n === 2 ? 5.5 : 8.5, sl = n === 1 ? 0 : (n === 2 ? 1 : -1) * (velho[k] === pl && q.ladoIma || (q.ladoIma = (v.y > py ? 1 : -1) * (n === 2 ? 1 : -1))) * (n === 2 ? 3.5 : 5);
+          p[0] = px + ux / u * r - uy / u * sl; p[1] = py + uy / u * r + ux / u * sl; T[k] = [p, n === 1 ? .4 : .6]; if (n > 1) semFugir(p, v, px, py, .7, 10, 16); continue;
+        }
+        if (pl) {   // companheiro: encosta e se oferece
+          const dx = p[0] - px, dy = p[1] - py, d = Math.hypot(dx, dy) || 1, r = pl[5] === "1" ? 9 : 13; if (d > r) { p[0] = px + dx / d * r; p[1] = py + dy / d * r; }
+          semFugir(p, v, px, py, .7, 12, 20); T[k] = [p, .7]; continue;
+        }
+        p[0] += (px - p[0]) * (at ? .14 : .1); p[1] += (py - p[1]) * (at ? .14 : .22);
+        semFugir(p, v, px, py, .85, 14, 26); T[k] = [p, .8];
+      }
+      const ks = Object.keys(T); for (let a = 0; a < ks.length; a++) for (let b = a + 1; b < ks.length; b++) {   // ombro a ombro, nunca um dentro do outro
+        const A = jog[ks[a]].mv, D = jog[ks[b]].mv, dx = D.x - A.x, dy = D.y - A.y, d = Math.hypot(dx, dy) || .01; if (d > 2.2) continue;
+        const f = (2.2 - d) * 1.8 / d, wa = ks[a] === dk ? 0 : ks[b] === dk ? 1 : .5; T[ks[a]][0][0] -= dx * f * wa * 2; T[ks[a]][0][1] -= dy * f * wa * 2; T[ks[b]][0][0] += dx * f * (1 - wa) * 2; T[ks[b]][0][1] += dy * f * (1 - wa) * 2;
+      }
+      return T;
+    };
     C.mover = (jog, M, R, dt, seg, B) => {
+      const IM = R ? null : ima(jog, M, B);
       const PL = C.PL && C.PL.R === R ? C.PL : null; let cortou = false;
       if (!R) C.PL = null;
       if (PL && PL.corte && !PL.feito && R.t >= PL.tc) { PL.feito = cortou = true; for (const k in jog) por(jog[k], PL.P[k] ? ponto(PL.P[k], R.t) : lugar(M, k), M, B); }
@@ -42,9 +83,11 @@
         let p, T = .8, lim = vm;
         if (o && (!PL.corte || PL.feito)) { p = ponto(o, R.t); T = PL.corte ? .16 : .35; lim = vm * 1.25; if (ess) { T = .12; lim = 30; const d = PL.de[k]; if (d && !PL.corte) { const w = 1 - sua(R.t / .7); p[0] += d[0] * w; p[1] += d[1] * w; } } }
         else if (M.apitou && !R) { q.fim = q.fim || [v.x + v.vx * .35, v.y + v.vy * .35]; p = q.fim.slice(); T = .5; }   // o juiz apitou o fim do tempo: freia e fica parado
+        else if (IM && IM[k]) { p = IM[k][0]; T = IM[k][1]; lim *= IM[k][2] || 1; }
         else p = lugar(M, k);
+        if (R && o && !ess && !q.gk && B && B.estado && !(R.barreira && R.barreira.includes(k))) semFugir(p, v, B.x, campoY(B.x, B.y), .7, 9, 16);   // na jogada, quem esta em volta tambem nao foge
         if (!M.apitou) q.fim = null;
-        if (!M.apitou && M.parado !== "inicio" && !ess && !(R && R.barreira && R.barreira.includes(k))) { const g = MB.gingado(k, seg); p[0] += g[0]; p[1] += g[1]; }
+        if (!M.apitou && M.parado !== "inicio" && !ess && !(R && R.barreira && R.barreira.includes(k))) { const g = MB.gingado(k, seg), w = IM ? .4 : 1; p[0] += g[0] * w; p[1] += g[1] * w; }
         if (dt) { const x = v.x, y = v.y; MB.movSuave(v, "x", "vx", p[0], T, lim, dt); MB.movSuave(v, "y", "vy", p[1], T, lim, dt); const d = Math.hypot(v.x - x, v.y - y), m = lim * dt; if (d > m) { v.x = x + (v.x - x) * m / d; v.y = y + (v.y - y) * m / d; const e = Math.hypot(v.vx, v.vy); if (e > lim) { v.vx *= lim / e; v.vy *= lim / e; } } }
         q.base = { x: v.x, z: abre(v.x, v.y) };
       }
