@@ -248,6 +248,7 @@ MB.partida = (() => {
   // lance animado (lance2d.js) ligado a narracao. animar: comeca o lance; animarAntes: espera a bola chegar ao gol.
   function animar(e) {
     if (e._anim || !M || M.pulando || !MB.lance2d || !document.querySelector(".campo2d")) return e._anim || null;
+    if (M.vel === "rapido" && (e.imp || 0) < 3 && e.tipo !== "vermelho") return null;   // Rapido: so gol, penalti, VAR e expulsao param o relogio
     const R = MB.lance2d.lance(M, e);
     if (R && !R.ignorado) { e._anim = R; aposAnimar(e, R); return R; }
     return null;
@@ -282,6 +283,7 @@ MB.partida = (() => {
         const antes = e.replay ? [{ s: "normal", t: e.replay }] : segs.slice(0, kg).map(s => Object.assign({}, s, { som: null }));
         segs = [sem(segs[kg])].concat(antes, segs.slice(kg + 1).map(s => Object.assign({}, s, { som: null })));
       }
+      if (M.vel === "rapido") segs = segs.slice(0, 2);   // Rapido: o grito e como foi a jogada
       // 12/12: primeiro a jogada no campinho; a torcida explode quando a bola entra
       if (!await animarAntes(e)) return;
       const card0 = mostrarLance(e, true, true);
@@ -1539,6 +1541,7 @@ MB.partida = (() => {
     if (MB.videos) MB.videos.fim(g);
     document.getElementById("pj-ok").onclick = () => MB.ui.fecharModal();
     document.getElementById("pj-col").onclick = () => { MB.ui.fecharModal(true); MB.coletiva({ tipo: "pos", g, P, res: res === "demitido" ? "d" : res }, () => fechar(res)); };
+    if (MB.album) MB.album.posJogo(g, res, () => fechar(res));   // desafio, pacote de figurinhas e Proximo jogo (album.js)
   }
 
   async function penaltis() {
