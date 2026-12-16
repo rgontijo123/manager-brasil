@@ -10,22 +10,23 @@
     const B = { x: 50, y: 32, h: 0 };
     let E = { modo: "solta", k: null, f: .6, l: 0, posse: 0, para: 0 }, RA = null, N = 0, prep = null, volta = null;
     const A = MB.atleta3d, raio = .16;
-    // a bola pinga: cai, sobe um terco, pinga de novo e chega rolando. u: 0 a 1 do caminho
-    const quica = u => u < .6 ? 4 * (u / .6) * (1 - u / .6) : u < .88 ? .3 * 4 * ((u - .6) / .28) * (1 - (u - .6) / .28) : .07 * 4 * ((u - .88) / .12) * (1 - (u - .88) / .12);
-    const anda = u => u < .6 ? u / .6 * .72 : .72 + .28 * saida((u - .6) / .4);   // perde velocidade em cada pingo
-    const pingo = (o, u) => { const n = u < .6 ? 0 : u < .88 ? 1 : 2; if (n > (o.np || 0)) { o.np = n; if (B.som) B.som("quique"); } };
+    // a bola pinga: cada pulo tem 42% da altura do anterior e dura menos, como bola de verdade. u: 0 a 1 do caminho
+    const quica = u => { const [a, n, h] = u < .49 ? [0, .49, 1] : u < .81 ? [.49, .32, .42] : [.81, .19, .16], w = cl((u - a) / n, 0, 1); return h * 4 * w * (1 - w); };
+    const anda = u => u < .49 ? u / .49 * .58 : u < .81 ? .58 + (u - .49) / .32 * .28 : .86 + (u - .81) / .19 * .14;   // perde velocidade em cada pingo
+    const pingo = (o, u) => { const n = u < .49 ? 0 : u < .81 ? 1 : 2; if (n > (o.np || 0)) { o.np = n; if (B.som) B.som("quique"); } };
     const mundo = (s, f, l) => ({ x: s.x + Math.cos(s.ang) * f + Math.sin(s.ang) * l, z: s.z - Math.sin(s.ang) * f + Math.cos(s.ang) * l });
     const rumo = (x0, z0, x1, z1) => Math.atan2(-(z1 - z0), x1 - x0);
     const pe = q => A.contato(q.id, "pe"), testa = q => A.contato(q.id, "testa");
     const gesto = (q, tipo, u, seg, pas) => { q.ges = { tipo, u, v: 1 / (seg || DUR), pas: pas || 0 }; };
-    const chaveDono = M => { const d = M.dono, k = d && d.l + "-" + d.i; return M.aposGol || M.parado === "intervalo" ? null : k; };
+    const chaveDono = M => { const d = M.dono, k = d && d.l + "-" + d.i; return M.aposGol || M.apitou || M.parado === "intervalo" ? null : k; };
     const toque = (tipo, k) => { if (B.som) B.som(tipo); if (B.diario) B.diario.push({ t: performance.now(), tipo, k, h: B.h, d: B.medir ? B.medir(B, k, tipo) : null }); };   // testes
     B.estado = () => E;
     // a bola sai do pe (ou da cabeca) de E.k para o jogador k
     function lancar(jog, k, M, alto) {
       const q = jog[k], s = q.s, d = Math.hypot(s.x - B.x, s.z - B.y), longe = d > 22, r = M.vel === "rapido" ? 1.35 : 1;
       toque(alto ? "cabeca" : "passe", E.k);
-      E = { modo: "voo", de: { x: B.x, z: B.y, h: B.h }, para: k, t: 0, dur: cl(d / ((longe ? 23 : 21) * r), .3, 1.6), arco: longe ? Math.min(4.2, d * .11) : alto ? .5 : 0, cab: longe && !q.gk && ++N % 3 === 0, f: .6, sorte: Math.random(), l: 0, posse: 0 };
+      const pula = !longe && !alto && d > 8 && Math.random() < .22;   // passe medio: de vez em quando vai pulando; quase sempre vai no chao
+      E = { modo: "voo", de: { x: B.x, z: B.y, h: B.h }, para: k, t: 0, dur: cl(d / ((longe ? 23 : pula ? 17 : 21) * r), .3, 1.6), arco: longe ? Math.min(4.2, d * .11) : pula ? cl(d * .11, 1.05, 2.1) : alto ? .5 : 0, cab: longe && !q.gk && ++N % 3 === 0, f: .6, sorte: Math.random(), l: 0, posse: 0 };
     }
     // ---------- lance do motor: cada trecho da bola ganha quem toca nela ----------
     function roteiro(R, jog, M) {
@@ -46,6 +47,7 @@
         const d = Math.hypot(b.para.x - b.de.x, b.para.z - b.de.z); if (!b.fixa && !b.chute && !fim && d > 22) b.arco = Math.max(b.arco, d * .1);
       });
       RA = { R, S, i: -1, parada };
+      S.forEach((b, n) => { const o = R.bola[n], d = Math.hypot(b.para.x - b.de.x, b.para.z - b.de.z); if (!b.fixa && !b.chute && !b.arco && b.como === "pe" && d > 9 && !(R.fimChute != null && o.t0 >= R.fimChute - 1e-6) && !(S[n + 1] && S[n + 1].como === "testa") && (n + Math.floor(f * 10)) % 4 === 0) b.arco = cl(d * .1, 1.05, 1.9); });   // as vezes um passe da jogada tambem pula
       const u0 = S[S.length - 1]; S.forEach((b, n) => { const o = R.bola[n]; b.pinga = !b.chute && b.como !== "testa" && (b === u0 && n > 0 && o.h > 0 || b.arco > 1 && !(S[n + 1] && S[n + 1].como === "testa")); if (b.chute && b.como !== "testa" && b.h1 < 1 && !b.mao && f > .35) b.rasteiro = true; });
       if (parada) { const pl = corre.planejar(R, jog, M, S, true); aoTrocar(R.at); pl.tc = RA.corta = .24 / k0; prep = null; return; }
       const b = S[0]; if (!b) return;
@@ -87,7 +89,7 @@
       // gestos em andamento
       for (const k in jog) { const q = jog[k], g = q.ges, s = q.s; s.chu = s.cab = s.dom = s.pas = 0; if (g) { if (!g.fixo) g.u += dt * g.v; g.fixo = false; if (g.u >= 1) q.ges = null; else if (g.u > 0) { s[g.tipo] = g.u; s.pas = g.pas; } }
         // quem vai ate a bola corre; depois volta para o lugar dele sem salto
-        const o = q.off, a = q.alvoOff; if (a && a.exato) { o.x = a.x; o.z = a.z; } else { const dx = (a ? a.x : 0) - o.x, dz = (a ? a.z : 0) - o.z, d = Math.hypot(dx, dz), m = (a ? 8 : 4) * dt, u = d > m ? m / d : 1; o.x += dx * u; o.z += dz * u; } }
+        const o = q.off, a = q.alvoOff; if (a && a.exato) { o.x = a.x; o.z = a.z; } else if (!(M.apitou && !R)) { const dx = (a ? a.x : 0) - o.x, dz = (a ? a.z : 0) - o.z, d = Math.hypot(dx, dz), m = (a ? 8 : 4) * dt, u = d > m ? m / d : 1; o.x += dx * u; o.z += dz * u; } }
     };
     function noLance(jog, R) {
       const c = RA.S.find(b => b.chute), g = c && Object.keys(jog).find(k => jog[k].gk && jog[k].l !== R.at);
@@ -118,10 +120,10 @@
       }
       if (E.modo === "solta") {
         prep = null; if (E.troca) { if ((E.troca.quando -= dt) > 0) return; B.x = E.troca.x; B.y = E.troca.z; B.h = 0; E.troca = null; B.salta = true; return; }
-        const k = tem(E.k) ? E.k : alvo, q = jog[k]; if (!q || B.h > .5) return;
+        const k = tem(E.k) ? E.k : alvo, q = jog[k]; if (!q || M.apitou) return;   // depois do apito ninguem vai buscar a bola
         const ang = rumo(q.s.x, q.s.z, B.x, B.y), p = mundo({ x: 0, z: 0, ang }, .6, 0), d = Math.hypot(B.x - q.s.x, B.y - q.s.z);
         if (d > .7) q.d.ang = ang; q.alvoOff = { x: B.x - p.x - q.base.x, z: B.y - p.z - q.base.z };
-        if (d < 1) { E = { modo: "dono", k, f: d, l: 0, posse: 0 }; toque("busca", k); gesto(q, "dom", .3, .4); }
+        if (d < 1 && B.h < .6) { E = { modo: "dono", k, f: d, l: 0, posse: 0 }; toque("busca", k); gesto(q, "dom", .3, .4); }
         return;
       }
       const q = jog[E.k]; if (!q) { E = { modo: "solta", f: .6, l: 0, posse: 0 }; prep = null; return; }
@@ -139,11 +141,11 @@
       const ph = (s.fase - al.fase + 10) % 1, ad = cl((q.vel || 0) / 9, 0, 1) * .85 * 4 * ph * (1 - ph);   // toque quando o pe direito chega na frente; ela se adianta e ele alcanca
       if (E.ph != null && ph < E.ph - .5 && amp > .12) toque("conducao", E.k); E.ph = ph;
       const f = lerp(al.f + raio + ad, c.f, g), l = lerp(al.l * .6, c.l, g), v = Math.min(1, dt * 16); E.f += (f - E.f) * v; E.l += (l - E.l) * v; if (g >= 1) { E.f = c.f; E.l = c.l; }
-      const p = mundo(s, E.f, E.l); B.x = p.x; B.y = p.z; B.h = 0;
+      const p = mundo(s, E.f, E.l); B.x = p.x; B.y = p.z; B.h = amp > .12 ? .08 * cl((q.vel || 0) / 9, 0, 1) * 4 * ph * (1 - ph) * (1 - g) : 0;   // na corrida, quase colada no chao
     }
     function voar(jog, M, dt) {
-      const q = jog[E.para]; E.t += dt; if (!q) return; const u = Math.min(1, E.t / E.dur), c = E.cab ? testa(q) : pe(q), p = mundo(q.s, c.f, c.l), pg = E.arco > 1 && !E.cab && E.sorte < .62, v = pg ? anda(u) : E.arco > 1 ? u : saida(u);
-      B.x = lerp(E.de.x, p.x, v); B.y = lerp(E.de.z, p.z, v); B.h = lerp(E.de.h, E.cab ? c.h : 0, u) + (pg ? E.arco * quica(u) : E.arco * 4 * u * (1 - u)) + (!E.arco && !E.cab && E.sorte < .5 && E.dur > .42 ? .2 * Math.abs(Math.sin(u * Math.PI * 3)) * (1 - u) : 0); if (pg) pingo(E, u);   // bola longa pinga antes de chegar; passe rasteiro as vezes vem quicando baixinho
+      const q = jog[E.para]; E.t += dt; if (!q) return; const u = Math.min(1, E.t / E.dur), c = E.cab ? testa(q) : pe(q), p = mundo(q.s, c.f, c.l), pg = E.arco > 1 && !E.cab && (E.arco < 2.2 || E.sorte < .65), v = pg ? anda(u) : E.arco > 1 ? u : saida(u);
+      B.x = lerp(E.de.x, p.x, v); B.y = lerp(E.de.z, p.z, v); B.h = lerp(E.de.h, E.cab ? c.h : 0, u) + (pg ? E.arco * quica(u) : E.arco * 4 * u * (1 - u)) + (!E.arco && !E.cab && E.sorte < .18 ? .3 * Math.abs(Math.sin(u * Math.PI * 3)) * (1 - u) : 0); if (pg) pingo(E, u);   // bola longa pinga antes de chegar; passe rasteiro as vezes vem quicando baixinho
       if (u < 1) return; const k = E.para;
       if (E.cab && M) {   // escora de cabeca para o companheiro mais perto
         let m = 18, r = null; for (const j in jog) { const o = jog[j], d = Math.hypot(o.s.x - q.s.x, o.s.z - q.s.z); if (j !== k && o.l === q.l && !o.gk && d > 4 && d < m) { m = d; r = j; } }
@@ -170,17 +172,27 @@
       const b = RA.S[i]; if (b.fixa) { if (E.modo === "dono" && jog[E.k]) noPe(jog[E.k], dt); return B; }
       const u = (R.t - b.t0) / Math.max(.01, b.t1 - b.t0);
       if (u <= 1) {
-        E = { modo: "solta", f: .6, l: 0, posse: 0 }; const v = b.pinga ? anda(u) : b.arco > 1 ? u : saida(u), px = B.x, pz = B.y; let a = b.para, h1 = b.h1;
+        E = { modo: "solta", f: .6, l: 0, posse: 0 }; const v = b.pinga ? anda(u) : b.arco > 1 ? u : saida(u), px = B.x, pz = B.y, ph = B.h; let a = b.para, h1 = b.h1;
         if (b.mao) { const g = Object.keys(jog).find(k => jog[k].gk && jog[k].l !== R.at), o = g && jog[g].mao && jog[g].mao(); if (o) { const w = sua((u - .35) / .6); a = { x: lerp(a.x, o.x, w), z: lerp(a.z, o.z, w) }; h1 = lerp(h1, Math.max(0, o.y - raio), w); } }
         if (b.curva) { const mx = (b.de.x + a.x) / 2, mz = (b.de.z + a.z) / 2 + b.curva, w = 1 - v; B.x = w * w * b.de.x + 2 * w * v * mx + v * v * a.x; B.y = w * w * b.de.z + 2 * w * v * mz + v * v * a.z; } else { B.x = lerp(b.de.x, a.x, v); B.y = lerp(b.de.z, a.z, v); }
-        B.h = b.pinga ? lerp(b.h0, h1, sua(u / .6)) + Math.max(b.arco, .7) * quica(u) : b.rasteiro ? (u < .72 ? .5 * 4 * (u / .72) * (1 - u / .72) : h1 * sua((u - .72) / .28)) : lerp(b.h0, h1, u) + b.arco * 4 * u * (1 - u); if (b.pinga) pingo(b, u); b.vx = (B.x - px) / dt; b.vz = (B.y - pz) / dt; E.vh = 0;
+        B.h = b.pinga ? lerp(b.h0, h1, sua(u / .49)) + Math.max(b.arco, .9) * quica(u) : b.rasteiro ? (u < .72 ? .8 * 4 * (u / .72) * (1 - u / .72) : h1 * sua((u - .72) / .28)) : lerp(b.h0, h1, u) + b.arco * 4 * u * (1 - u); if (b.pinga) pingo(b, u); b.vx = (B.x - px) / dt; b.vz = (B.y - pz) / dt; b.vh = (B.h - ph) / dt; E.vh = 0;
       } else if (i === RA.S.length - 1 || R.redeEm != null && b.chute) {   // fim da linha: cai na rede, ou segue e para
-        if (b.vx && (b.chute && R.e.tipo === "fora" || b.pinga)) { const r = Math.exp(-dt * 4); B.x += b.vx * dt * .5; B.y += b.vz * dt * .5; b.vx *= r; b.vz *= r; }
+        if (!b.solta) {   // ninguem mais toca: ela segue pulando, cada vez mais baixo, e so entao rola e para
+          b.solta = true; const rede = R.redeEm != null, vx = b.vx || 0, vz = b.vz || 0, v = Math.hypot(vx, vz), lim = rede ? 0 : b.mao ? 4 : R.e.tipo === "fora" ? 11 : 8, m = v > .1 ? Math.min(v * .55, lim) / v : 0, s = b.mao ? -1 : 1;
+          E.vx = vx * m * s; E.vz = vz * m; E.vh = rede ? 0 : b.mao ? 3.5 : v > 3 ? Math.max(cl(-(b.vh || 0) * .6, 0, 8), B.h > .8 || Math.random() < .5 ? 0 : 4.5) : 0; if (E.vh > 0 && B.h <= 0) B.h = .01;
+        }
         cair(dt);
       } else if (RA.S[i + 1] && RA.S[i + 1].como !== "testa") cair(dt);
       return B;
     };
-    function cair(dt) { if (B.h > 0) { E.vh = (E.vh || 0) - 26 * dt; B.h += E.vh * dt; if (B.h <= 0) { B.h = 0; if (E.vh < -4 && B.som) B.som("quique"); E.vh = E.vh < -2.4 ? -E.vh * .58 : 0; if (E.vh) B.h = .01; } } }
+    // bola solta: cai, pula (volta com 65% da velocidade) e vai perdendo forca; no chao, rola e para
+    function cair(dt) {
+      if (E.vx || E.vz) {
+        B.x += E.vx * dt; B.y += E.vz * dt; if (B.x < -6 || B.x > 106) { B.x = cl(B.x, -6, 106); E.vx *= -.4; } if (B.y < -4 || B.y > 68) { B.y = cl(B.y, -4, 68); E.vz *= -.4; }   // bate na placa e volta
+        if (B.h <= 0) { const r = Math.exp(-dt * 1.5); E.vx *= r; E.vz *= r; if (Math.hypot(E.vx, E.vz) < .25) E.vx = E.vz = 0; }
+      }
+      if (B.h > 0) { E.vh = (E.vh || 0) - 17 * dt; B.h += E.vh * dt; if (B.h <= 0) { B.h = 0; if (E.vh < -3 && B.som) B.som("quique"); E.vh = E.vh < -1.8 ? -E.vh * .65 : 0; if (E.vh) B.h = .01; if (E.vx) { E.vx *= .85; E.vz *= .85; } } }
+    }
     return B;
   };
 })();

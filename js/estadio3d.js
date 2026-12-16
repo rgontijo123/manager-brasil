@@ -145,6 +145,15 @@
     }
     const longe = c => Math.min(...o.kits.concat("#d8d43c", "#e8862a", "#4b8a36").map(k => MB.distCor(k, c))), juiz = { f: ["#1fb6cf", "#e64a93", "#16181d", "#7a4fd0"].sort((a, b) => longe(b) - longe(a))[0], b: "#f2f2f2" };
     const arb = [0, 1, 2].map(i => Object.assign(nova({ id: 200 + i * 5, num: "", nome: "", camisa: juiz, calcao: "#14161a", meiao: "#14161a", chuteira: "#111111", pele: PELE[(i * 2 + 1) % 6], cabelo: CAB[i] }), { x: [46, 75, 25][i], z: [28, -1.1, 65.1][i], fase: 0, amp: 0, ang: 0 }));
+    // as bandeiras dos assistentes: quadriculado amarelo e vermelho, presa na mao direita
+    const pano = document.createElement("canvas"); pano.width = pano.height = 64; { const c = pano.getContext("2d"); for (let i = 0; i < 4; i++) { c.fillStyle = (i + (i >> 1)) % 2 ? "#ff3b1f" : "#ffe01a"; c.fillRect((i % 2) * 32, (i >> 1) * 32, 32, 32); } }
+    const tPano = new T.CanvasTexture(pano); tPano.colorSpace = T.SRGBColorSpace;
+    for (const i of [1, 2]) {
+      const b = new T.Group(), h = new T.Mesh(new T.BoxGeometry(.045, .9, .045), new T.MeshLambertMaterial({ color: "#f4f4f4" })), p = new T.Mesh(new T.PlaneGeometry(.56, .43), new T.MeshLambertMaterial({ map: tPano, side: T.DoubleSide }));
+      h.position.y = .36; p.position.set(.29, .58, 0); h.castShadow = p.castShadow = true; b.add(h); b.add(p); arb[i].q.add(b); arb[i].pau = b; arb[i].pano = p;
+    }
+    const YY = new T.Vector3(0, 1, 0), vt = new T.Vector3();
+    const segurar = (a, t, f) => { const m = MB.atleta3d.ponto(a.m, "maoR"), c = MB.atleta3d.ponto(a.m, "anteR"); a.pau.position.set(m[0] * ESC, m[1] * ESC, m[2] * ESC); vt.set(m[0] - c[0], m[1] - c[1], m[2] - c[2]).normalize(); a.pau.quaternion.setFromUnitVectors(YY, vt); a.pano.rotation.y = Math.sin(t * (f ? 9 : 4)) * (f ? .5 : .25); a.pano.rotation.z = f ? Math.sin(t * 7) * .08 : 0; };
     const q4 = nova({ id: 233, num: "", nome: "", camisa: juiz, calcao: "#14161a", meiao: "#14161a", chuteira: "#111111", pele: PELE[2], cabelo: CAB[1] }); q4.q.position.set(50, 0, -5.4); q4.m.castShadow = false; MB.atleta3d.pose(q4.m, { amp: 0, fase: 0, fes: 0, chu: 0, dei: 0, id: 9, vida: 5 });
     { const ms = new T.Mesh(new T.BoxGeometry(1.5, .8, .6), new T.MeshLambertMaterial({ color: "#2a313d" })); ms.position.set(50, .75, -6.6); g.add(ms); }   // mesa do quarto arbitro
     const vira = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -162,9 +171,14 @@
         for (const l of [0, 1]) for (const e of u.uF.value[l] || []) e.value = lerp(e.value, festa === l ? .93 : festa == null ? .05 + .03 * Math.sin(t * .4) : 0, Math.min(1, dt * 3));
         if (!dt) return;
         areas.forEach((a, l) => { let gst = null; if (a.ges) { const o = a.ges; o.u += dt; if (o.u >= o.dur) a.ges = null; else gst = { t: o.t, u: o.u, f: Math.min(1, o.u / .3, (o.dur - o.u) / .4) }; } const tx = a.cx + cl((b.x - a.cx) * .12, -5.5, 5.5) + Math.sin(t * .23 + l * 2) * 1.2; anda(a, gst ? a.x : tx, gst ? -2.1 : -3.2, 2.2, dt, Math.atan2(b.x - a.x, b.y - a.z)); a.fes = lerp(a.fes, festa === l ? .95 : 0, Math.min(1, dt * 5)); a.apo = lerp(a.apo, !gst && festa == null && Math.sin(t * .5 + l * 2.4) > .55 ? 1 : 0, Math.min(1, dt * 4)); MB.atleta3d.pose(a.m, { amp: a.amp, fase: a.fase, fes: a.fes, apo: a.apo * (1 - a.fes), gst, chu: 0, dei: 0, id: 3 + l, vida: t }); });
-        arb.forEach((a, i) => { const x = i ? cl(linhas[i - 1], i === 1 ? 50 : 1, i === 1 ? 99 : 50) : cl(lerp(b.x, 50, .22) - 5, 12, 88), z = i ? a.z : cl(b.y + (b.y > 32 ? -8 : 8), 8, 56); anda(a, x, z, i ? 7.5 : 7, dt, Math.atan2(b.x - a.x, b.y - a.z)); MB.atleta3d.pose(a.m, { amp: a.amp, fase: a.fase, fes: 0, chu: 0, dei: 0, id: 20 + i, vida: t }); });
+        arb.forEach((a, i) => { const x = i ? cl(linhas[i - 1], i === 1 ? 50 : 1, i === 1 ? 99 : 50) : cl(lerp(b.x, 50, .22) - 5, 12, 88), z = i ? a.z : cl(b.y + (b.y > 32 ? -8 : 8), 8, 56); let ban = null;
+          if (a.ban) { const o = a.ban; o.u += dt; if (o.u >= o.dur) a.ban = null; else { const sai = Math.min(1, (o.dur - o.u) / .5), v = i ? cl((o.u - 2.6) / .5, 0, 1) : 0; ban = { cima: Math.min(1, Math.max(0, o.u) / .28) * (1 - v) * sai, frente: v * sai, alt: o.alt }; } }
+          anda(a, ban ? a.x : x, ban ? a.z : z, i ? 7.5 : 7, dt, ban && i ? (i === 1 ? 0 : Math.PI) : Math.atan2(b.x - a.x, b.y - a.z)); MB.atleta3d.pose(a.m, { amp: a.amp, fase: a.fase, fes: 0, chu: 0, dei: 0, id: 20 + i, vida: t, ban }); if (a.pau) segurar(a, t, ban && ban.cima > .3); });
       },
       tecnico: l => areas[l],
+      assistente: i => arb[i],
+      // impedimento: o assistente para e levanta a bandeira; depois aponta onde foi (perto, meio ou longe). O juiz levanta o braco (tiro livre indireto)
+      bandeira(i, z) { const longe = i === 1 ? z : 64 - z; arb[i].ban = { u: 0, dur: 4.4, alt: longe > 43 ? .5 : longe > 21 ? 0 : -.45 }; arb[0].ban = { u: -.7, dur: 2.6, alt: 0 }; },
       gesticular(l, t, dur) { areas[l].ges = { t, u: 0, dur: dur || 2.8 }; },
       soltar() { for (const p of gente) MB.atleta3d.soltar(p.m); for (const t of texs) t.dispose(); g.traverse(k => { if (k.isSkinnedMesh) return; if (k.geometry) k.geometry.dispose(); for (const m of k.material ? [].concat(k.material) : []) { if (m.map && m.map !== o.brilho && m.map !== o.nuvem) m.map.dispose(); m.dispose(); } }); },
     };

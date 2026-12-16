@@ -41,8 +41,10 @@
         const v = q.mv, vm = VM * rap(M, k) * (M.vel === "rapido" && !R ? 1.25 : 1), ess = PL && PL.ess.has(k), o = PL && PL.P[k];
         let p, T = .8, lim = vm;
         if (o && (!PL.corte || PL.feito)) { p = ponto(o, R.t); T = PL.corte ? .16 : .35; lim = vm * 1.25; if (ess) { T = .12; lim = 30; const d = PL.de[k]; if (d && !PL.corte) { const w = 1 - sua(R.t / .7); p[0] += d[0] * w; p[1] += d[1] * w; } } }
+        else if (M.apitou && !R) { q.fim = q.fim || [v.x + v.vx * .35, v.y + v.vy * .35]; p = q.fim.slice(); T = .5; }   // o juiz apitou o fim do tempo: freia e fica parado
         else p = lugar(M, k);
-        if (!ess && !(R && R.barreira && R.barreira.includes(k))) { const g = MB.gingado(k, seg); p[0] += g[0]; p[1] += g[1]; }
+        if (!M.apitou) q.fim = null;
+        if (!M.apitou && M.parado !== "inicio" && !ess && !(R && R.barreira && R.barreira.includes(k))) { const g = MB.gingado(k, seg); p[0] += g[0]; p[1] += g[1]; }
         if (dt) { const x = v.x, y = v.y; MB.movSuave(v, "x", "vx", p[0], T, lim, dt); MB.movSuave(v, "y", "vy", p[1], T, lim, dt); const d = Math.hypot(v.x - x, v.y - y), m = lim * dt; if (d > m) { v.x = x + (v.x - x) * m / d; v.y = y + (v.y - y) * m / d; const e = Math.hypot(v.vx, v.vy); if (e > lim) { v.vx *= lim / e; v.vy *= lim / e; } } }
         q.base = { x: v.x, z: abre(v.x, v.y) };
       }

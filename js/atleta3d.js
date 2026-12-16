@@ -117,7 +117,7 @@
     }
     alt.v += (c.y[a] * (1 - u) + c.y[b] * u) * peso;
   }
-  let PA = null, PS = null, PR = null, PF = null, PL = null;   // posturas prontas dos bracos: para cima (gol, defesa) e abertos
+  let PB = null, PM = null, PA = null, PS = null, PR = null, PF = null, PL = null;   // posturas prontas dos bracos: para cima (gol, defesa) e abertos
   function prontas() {
     const O = D.ossos, I = D.I, dir = (a, b) => { const v = [0, 1, 2].map(k => O[I[b]][k + 2] - O[I[a]][k + 2]), l = Math.hypot(...v); return v.map(x => x / l); };
     const entre = (a, b) => { const l = Math.hypot(...b); b = b.map(x => x / l); const q = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0], 1 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2]], n = Math.hypot(...q); return q.map(x => x / n); };
@@ -128,6 +128,9 @@
     // gestos do tecnico: os dois bracos a frente (calma) e os dois para o lado (abre, fecha aquele lado)
     PF = {}; for (const s of ["L", "R"]) { const e = s === "L" ? 1 : -1, b = entre(dir("braco" + s, "ante" + s), [e * .3, -.25, 1]), a = entre(dir("ante" + s, "mao" + s), [e * .18, .12, 1]); PF["braco" + s] = b; PF["ante" + s] = mul(conj(b), a); }
     PL = {}; { const b = entre(dir("bracoR", "anteR"), [-1, .12, .25]), a = entre(dir("anteR", "maoR"), [-1, .2, .3]); PL.bracoR = b; PL.anteR = mul(conj(b), a); const c = entre(dir("bracoL", "anteL"), [.1, -.55, 1]), d = entre(dir("anteL", "maoL"), [-.9, .25, .8]); PL.bracoL = c; PL.anteL = mul(conj(c), d); }
+    // bandeirinha: braco direito esticado para cima (impedimento) e depois para a frente (onde foi)
+    const reto = (v, w) => { const b = entre(dir("bracoR", "anteR"), v), a = entre(dir("anteR", "maoR"), w); return { bracoR: b, anteR: mul(conj(b), a), maoR: [0, 0, 0, 1] }; };
+    PB = reto([-.16, 1, .12], [-.04, 1, .1]); PB.clavR = entre([-1, 0, 0], [-1, .38, 0]); PM = reto([-.12, .05, 1], [-.04, .08, 1]);
     const gx = g => [Math.sin(g / 2), 0, 0, Math.cos(g / 2)]; PS = { quadril: gx(-.08), coluna: gx(.12), coxaL: gx(-1.42), coxaR: gx(-1.42), canelaL: gx(1.45), canelaR: gx(1.45), peL: [0, 0, 0, 1], peR: [0, 0, 0, 1] };
     for (const s of ["L", "R"]) { const e = s === "L" ? 1 : -1, b = entre(dir("braco" + s, "ante" + s), [e * .3, -1, .35]), a = entre(dir("ante" + s, "mao" + s), [-e * .25, -.35, 1]); PS["braco" + s] = b; PS["ante" + s] = mul(conj(b), a); }
   }
@@ -139,6 +142,7 @@
     somar(q, "parado", (s.vida || 0) * 14 + (s.id || 0) * 3, pp * (1 - ch)); somar(q, "anda", s.fase * and.n, pa * (1 - ch)); somar(q, "corre", s.fase * cor.n, pc * (1 - ch));
     if (ch) { const nc = s.id % 2 ? "chute" : "chute2", c = C[nc]; somar(q, nc, (c.bate + (s.chu - .4) * .75 * (s.pas ? .62 : 1)) * c.fps, ch); }   // pas: passe, com balanco mais curto
     const usar = (P, f) => { if (f > .01) for (const k in P) { const i = D.I[k] * 4, b = P[k], sg = q[i] * b[0] + q[i + 1] * b[1] + q[i + 2] * b[2] + q[i + 3] * b[3] < 0 ? -1 : 1; for (let j = 0; j < 4; j++) q[i + j] = q[i + j] * (1 - f) + b[j] * sg * f; } };
+    if (s.ban) { usar(PB, s.ban.cima); usar(PM, s.ban.frente); if (s.ban.frente > .01) girar(q, "bracoR", -s.ban.alt * s.ban.frente); }
     usar(PS, s.sen || 0); usar(PA, s.apo || 0); usar(PR, s.fes);
     if (s.gst) {   // ordem do tecnico na beira do campo
       const { t, u, f } = s.gst, o = Math.sin(u * 7.5), e = Math.max(0, Math.sin(u * 6));

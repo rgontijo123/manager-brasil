@@ -268,6 +268,7 @@ MB.partida = (() => {
     M.rodando = false;
     M.relogio = Math.max(M.relogio, e.tick);
     atualizarRelogio(e);
+    if (e.tipo === "intervalo" || e.tipo === "fim") M.apitou = true;   // a bola parou: ninguem corre mais, ja durante a fala do narrador
     if (e.tipo === "intervalo" || e.tipo === "fim") MB.audio.apito(e.tipo === "fim" ? 3 : 2, true);
     // a torcida reage ANTES do lance ser anunciado: o titulo, o placar, o destaque e o campinho
     // so revelam o lance no trecho da narracao em que entra o som (gol ou uuuh)
@@ -523,10 +524,11 @@ MB.partida = (() => {
     const dt = Math.min(0.05, (agora - (M.tQ || agora)) / 1000); M.tQ = agora;
     const E = M.elCampo, L = MB.lance2d && MB.lance2d.posicoes();
     E.svg.classList.toggle("em-lance", !!(L && L.opaco));   // bonecos do campinho escondidos enquanto o lance animado os desenha
+    if (!M.apitou) M.fimPos = null;
     if (!dt || M.pausaUsuario || M.congelado) return;   // congelado: partida por link, o outro tecnico parou o jogo (sala.js)
     const rap = M.vel === "rapido", B = M.visB;
     for (const k in M.pos2d) {
-      const gi = MB.gingado(k, agora / 1000), p = [M.pos2d[k][0] + gi[0], M.pos2d[k][1] + gi[1]], v = M.vis[k] = M.vis[k] || { x: p[0], y: p[1], vx: 0, vy: 0 };
+      const gi = M.apitou && !L ? [0, 0] : MB.gingado(k, agora / 1000), p = M.apitou && !L && M.vis[k] ? (M.fimPos = M.fimPos || {}, M.fimPos[k] = M.fimPos[k] || [M.vis[k].x, M.vis[k].y]) : [M.pos2d[k][0] + gi[0], M.pos2d[k][1] + gi[1]], v = M.vis[k] = M.vis[k] || { x: p[0], y: p[1], vx: 0, vy: 0 };
       if (L && L.j[k]) { const q = L.j[k]; v.vx = MB.clamp((q[0] - v.x) / dt, -20, 20); v.vy = MB.clamp((q[1] - v.y) / dt, -20, 20); v.x = q[0]; v.y = q[1]; }
       else { const x = M.P.t[+k[0]].campo[+k.slice(2)], z = x ? MB.mov.rapidez(M.S, x) : 1, T = (rap ? 0.75 : 0.95) * (x ? MB.mov.reacao(M.S, x) : 1), vm = (rap ? 20 : 15) * z; suave(v, "x", "vx", p[0], T, vm, dt); suave(v, "y", "vy", p[1], T, vm, dt); }
       if (!(L && L.opaco) && E.jog[k]) E.jog[k].setAttribute("transform", `translate(${v.x.toFixed(2)},${v.y.toFixed(2)})`);
@@ -668,7 +670,7 @@ MB.partida = (() => {
   const PASSOS = 10;
   function passearSala() {
     if (!M || !document.querySelector(".campo2d")) { clearInterval(M && M.tCampo); return; }
-    if (M.pausaUsuario || M.congelado || M.parado || emLance()) return;
+    if (M.pausaUsuario || M.congelado || M.parado || M.apitou || emLance()) return;
     const k = Math.floor(MB.sala.minuto(M) * VEL.normal / 1.4), ag = performance.now();
     if (M.aposGol && !M.rodando) return;
     if (k !== M.passoK) {
@@ -680,7 +682,7 @@ MB.partida = (() => {
   }
   function passear(sorte) {
     if (!M || !document.querySelector(".campo2d")) { clearInterval(M && M.tCampo); return; }
-    if (M.pausaUsuario || M.congelado || M.parado || emLance()) return;
+    if (M.pausaUsuario || M.congelado || M.parado || M.apitou || emLance()) return;
     if (M.aposGol) { if (!M.rodando) return; M.aposGol = false; }   // depois do gol a bola espera no meio ate o jogo recomecar
     const st = M.P.st, po = st.posse[0] / Math.max(1, st.posse[0] + st.posse[1]), R = sorte || Math.random;
     const pos = M.P.sala ? Math.round(po * 5) / 5 : po;   // por link, quem simula esta alguns minutos a frente: a diferenca miuda na posse nao muda o sorteio
@@ -691,13 +693,25 @@ MB.partida = (() => {
     let i = M.passe && M.passe.l === lado ? M.passe.i : null;
     if (virou || i == null || M.P.t[lado].campo[i].saiu) i = acharPerto(lado, M.bola.x, M.bola.y);
     else if (R() < 0.72) {   // passe: companheiro a uma distancia razoavel; perto da area volta mais, atras avanca mais
-      const op = [];
+      const op = [], pc = M.pos2d[lado + "-" + i] || [M.bola.x, M.bola.y], tras = ["GOL", "ZAG", "LD", "LE", "VOL"].includes(M.P.t[lado].campo[i].pos);
+      // adversarios em volta de um ponto (so os que estao a frente dele, se pedido)
+      const perto = (x, y, raio, frente) => M.P.t[1 - lado].campo.filter((c, k) => { const q = M.pos2d[(1 - lado) + "-" + k]; return q && !c.saiu && c.pos !== "GOL" && Math.hypot(q[0] - x, q[1] - y) < raio && (!frente || (q[0] - x) * dir > -2); }).length;
+      const apertado = perto(pc[0], pc[1], 6, true) > 0;   // marcador chegando pela frente: sem espaco para sair jogando
+      // 16/12 (Ricardo): defesa e volante saem para a frente ou para o lado; recuar, so sem espaco
+      const rumoDoPasse = (frente, apertado, tras, prof, p) => {
+        if (prof > 78) return frente > 0 ? 0.6 : 1.2;   // na porta da area: gira a bola
+        const f = frente > 4 ? 1 : frente >= -3 ? 0 : -1;
+        if (f > 0) return (tras ? 2.2 : 1.5) * (perto(p[0], p[1], 3.5) ? 0.45 : 1);
+        if (!f) return tras ? 1.3 : 1;
+        return apertado ? (tras ? 0.45 : 0.5) : tras ? 0.04 : 0.22;
+      };
       M.P.t[lado].campo.forEach((c, k) => {
         const p = M.pos2d[lado + "-" + k]; if (c.saiu || k === i || c.pos === "GOL" || !p) return;
         const d = Math.hypot(p[0] - M.bola.x, p[1] - M.bola.y), frente = (p[0] - M.bola.x) * dir;
         const jb = !M.P.sala && M.P.t[lado].campo[i].ord && M.P.t[lado].campo[i].ord.bola, chu = jb === "chutao" && prof < 55;   // "toca curto" e "da chutao": so no desenho; por link fica igual nos dois aparelhos
-        op.push([Math.exp(-Math.abs(d - (jb === "curto" ? 9 : chu ? 38 : 15)) / (jb === "curto" ? 6 : chu ? 12 : 10)) * (chu && frente < 12 ? 0.05 : 1) * (frente > 0 ? (prof > 78 ? 0.6 : 1.3) : (prof > 78 ? 1.2 : 0.6)) * (d < 5 ? 0.2 : 1), k]);
+        op.push([Math.exp(-Math.abs(d - (jb === "curto" ? 9 : chu ? 38 : 15)) / (jb === "curto" ? 6 : chu ? 12 : 10)) * (chu && frente < 12 ? 0.05 : 1) * rumoDoPasse((p[0] - pc[0]) * dir, apertado, tras, prof, p) * (d < 5 ? 0.2 : 1), k]);
       });
+      M.ultPasse = { tras, apertado, frente: M.P.t[lado].campo.map((c, k) => { const p = M.pos2d[lado + "-" + k]; return p ? (p[0] - pc[0]) * dir : 0; }) };   // testes
       let s = op.reduce((a, o) => a + o[0], 0) * R();
       for (const o of op) if ((s -= o[0]) <= 0) { i = o[1]; break; }
     }
@@ -1428,7 +1442,7 @@ MB.partida = (() => {
         <button class="btn sec" id="sj-nao">Continuar assistindo</button>
       </div></div>`, volta);
     document.getElementById("sj-nao").onclick = () => MB.ui.fecharModal();
-    document.getElementById("sj-ver").onclick = () => { MB.ui.fecharModal(true); M.parado = null; M.pausaUsuario = false; irParaOFim(); };
+    document.getElementById("sj-ver").onclick = () => { MB.ui.fecharModal(true); M.parado = null; M.apitou = false; M.pausaUsuario = false; irParaOFim(); };
     document.getElementById("sj-sair").onclick = () => { MB.ui.fecharModal(true); sairDireto(); };
   }
   const rotulo = () => { const r = document.getElementById("relogio"); return r ? r.textContent : ""; };
@@ -1458,7 +1472,7 @@ MB.partida = (() => {
   }
   function voltarDoIntervalo() {
     if (!M || M.parado !== "intervalo") return;
-    M.parado = null; M.intPend = false; MB.audio.apito(1, true);
+    M.parado = null; M.apitou = false; M.intPend = false; MB.audio.apito(1, true);
     // "Comecar o 2o tempo" e uma ordem explicita de continuar: desfaz qualquer pausa que tenha ficado presa
     M.pausaUsuario = false; syncPausa();
     M.ultimo = performance.now(); M.rodando = !MB.audio.falando;
@@ -1561,5 +1575,5 @@ MB.partida = (() => {
     MB.app.irPara("painel");
   }
 
-  return { iniciar, abandonar: () => M && (MB.audio.calar(), MB.audio.ambienteLigar(false), fechar(null)), emAndamento: () => !!M, _estado: () => M, _posicionar: posicionar, _desenhar: () => desenharCampo(), _campeaoComPlacar: campeaoComPlacar, _fogosNoFim: fogosNoFim, _pausar: pausarModal, _mereceAplauso: mereceAplauso };   // _campeaoComPlacar: so para os testes
+  return { iniciar, abandonar: () => M && (MB.audio.calar(), MB.audio.ambienteLigar(false), fechar(null)), emAndamento: () => !!M, _estado: () => M, _posicionar: posicionar, _passear: passear, _desenhar: () => desenharCampo(), _campeaoComPlacar: campeaoComPlacar, _fogosNoFim: fogosNoFim, _pausar: pausarModal, _mereceAplauso: mereceAplauso };   // _campeaoComPlacar: so para os testes
 })();

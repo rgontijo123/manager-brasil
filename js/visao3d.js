@@ -272,6 +272,18 @@
     if (fala.seg == null) { if (R && G.cortes() && (fala.espera -= dt) > 0) return; fala.seg = 0; estadio.gesticular(fala.l, fala.g, fala.dur); }
     else if ((fala.seg += dt) >= fala.dur) { fala = null; corteCam = true; }
   }
+  // ---------- impedimento: o bandeirinha daquele lado do campo levanta a bandeira, o juiz apita e a TV mostra ----------
+  let bd = null;
+  function bandeirar(R, dt) {
+    if (bd && (R && R !== bd.R || (bd.u += dt) > 2.5)) { if (bd.corta) corteCam = true; bd = null; }
+    if (bd && !bd.apito && bd.u > .45) { bd.apito = true; if (bd.corta && !document.hidden) MB.audio.apito(1); }
+    if (!R || R._ban || !estadio) return;
+    const imp = R.e.tipo === "impedimento", anul = R.e.tipo === "var" && /impedi(do|mento)/i.test((R.e.txt || "") + " " + (R.e.varTit || "")); if (!imp && !anul) return;
+    if (R.t < R.chega + (anul ? .5 / R.k : 0)) return;
+    R._ban = true; const i = R.gx ? 1 : 2; estadio.bandeira(i, aoVivoZ()); bd = { R, i, u: 0, corta: imp };
+  }
+  const aoVivoZ = () => bolaV ? bolaV.y : 32;
+  const naBandeira = () => !!(bd && bd.corta && bd.u > .12 && bd.u < 2.4 && !Q && G.cortes() && M.vel !== "rapido");
   const noBanco = R => !!(fala && fala.seg != null && !R && !Q && G.cortes());
   // corte de imagem em fusao (jogada): o quadro anterior some por cima do novo
   function fundirImagem() {
@@ -298,7 +310,7 @@
       } else if (ant && ant._gol && !ant._pulou && G.cortes() && !M.pulando && buf.length > 20) iniciarReplay(ant);
       else plano = "tv";
     }
-    if (!R || !G.cortes() || R._tc == null || (R.e.imp || 0) < 2 || (M.vel === "rapido" && !R._gol) || R._pulou) { if (!Q) plano = noBanco(R) ? "banco" : "tv"; return; }
+    if (!R || !G.cortes() || R._tc == null || (R.e.imp || 0) < 2 || (M.vel === "rapido" && !R._gol) || R._pulou) { if (!Q) plano = naBandeira() ? "bandeira" : noBanco(R) ? "banco" : "tv"; return; }
     const d = (R.t - R.chega) * R.k, parada = R.e.origem === "falta" || R.e.origem === "penalti";   // d: segundos depois da bola chegar
     if (R.t < R._tc - (R.e.origem === "falta" ? 0.2 : parada ? 0.45 : 0.3)) plano = "tv";
     else if (R._gol && d > 1) plano = M.vel !== "rapido" && d < 2.1 ? "torcida" : "festa";
@@ -319,7 +331,8 @@
   function camera(B, R, dt) {
     const RR = Q ? Q.R : R, gx = RR ? RR.gx : 100, dir = gx ? 1 : -1, X = d => gx - dir * d;
     let fov = 23; const tt = performance.now() / 1000, mao = plano === "tv" ? 0 : 1, qt = Q ? (Q.t - Q.ini) / Math.max(.1, Q.fim - Q.ini) : 0;
-    if (plano === "banco" && estadio && !RR) { const a = estadio.tecnico(fala.l), s = fala.l ? -1 : 1; cam.position.set(a.x + s * 4.2, 2, 5.2); cam.lookAt(a.x + s * .4, 1.7, -4); fov = 30; }
+    if (plano === "bandeira" && estadio && bd) { const a = estadio.assistente(bd.i), s = bd.i === 1 ? 1 : -1; cam.position.set(a.x + 2.6, 2.1, a.z + s * 7.6); cam.lookAt(a.x - .2, 2.25, a.z); fov = 34; }
+    else if (plano === "banco" && estadio && !RR) { const a = estadio.tecnico(fala.l), s = fala.l ? -1 : 1; cam.position.set(a.x + s * 4.2, 2, 5.2); cam.lookAt(a.x + s * .4, 1.7, -4); fov = 30; }
     else if (plano === "tv" || !RR) {   // camera principal: no alto da lateral, gira com a bola; o enquadramento nunca aproxima
       const u = corteCam ? 1 : Math.min(1, dt * 2.4), alvo = 50 + cl(B.x - 50, -40, 40) * 0.9;
       foco.x += (alvo - foco.x) * u; foco.z += (28 + (B.y - 32) * 0.42 - foco.z) * u; corteCam = false;
@@ -388,8 +401,8 @@
     const t0 = performance.now(); if (!tamanho()) return;
     const pausa = !!(M.pausaUsuario || M.congelado), L = MB.lance2d && MB.lance2d.posicoes(), R = L ? MB.lance2d._estado() : null;
     if (MB.ordem3d) ouvir(); falar(R, pausa ? 0 : dt);
-    dirigir(R);
-    if (!bolaV || bolaM !== M) { bolaM = M; corre = MB.corre3d(abre); fala = null; for (const k in jog) jog[k].mv = null; bolaV = MB.bola3d(ESC, abre, (l, seLivre) => { if (seLivre && Q) return false; corteCam = true; vinheta(l); return true; }, corre, fundirImagem); MB.audio.prepararToques && MB.audio.prepararToques(); bolaV.som = t => { if (!Q && !document.hidden && MB.audio.toqueBola) MB.audio.toqueBola(t, plano !== "tv"); }; bolaV.x = (M.visB || { x: 50 }).x; bolaV.y = (M.visB || { y: 32 }).y; }
+    bandeirar(R, pausa ? 0 : dt); dirigir(R);
+    if (!bolaV || bolaM !== M) { bolaM = M; corre = MB.corre3d(abre); fala = bd = null; for (const k in jog) jog[k].mv = null; bolaV = MB.bola3d(ESC, abre, (l, seLivre) => { if (seLivre && Q) return false; corteCam = true; vinheta(l); return true; }, corre, fundirImagem); MB.audio.prepararToques && MB.audio.prepararToques(); bolaV.som = t => { if (!Q && !document.hidden && MB.audio.toqueBola) MB.audio.toqueBola(t, plano !== "tv"); }; bolaV.x = (M.visB || { x: 50 }).x; bolaV.y = (M.visB || { y: 32 }).y; }
     const aoVivo = bolaV, dv = pausa ? 0 : dt;
     if (dv) bolaV.abrir(jog, M, R);
     if (bolaV.salta) { bolaV.salta = false; corteCam = true; corre.saltar(jog, M, aoVivo); }
