@@ -10,6 +10,9 @@
     const B = { x: 50, y: 32, h: 0 };
     let E = { modo: "solta", k: null, f: .6, l: 0, posse: 0, para: 0 }, RA = null, N = 0, prep = null, volta = null;
     const A = MB.atleta3d, raio = .16;
+    const campoY = (x, z) => { let a = -12, b = 76; for (let i = 0; i < 14; i++) { const m = (a + b) / 2; if (abre(x, m) < z) a = m; else b = m; } return (a + b) / 2; };
+    const r_ = (a, b) => a + Math.random() * (b - a);
+    const D = B.duelo = MB.duelo3d(campoY, B);   // dribles, botes, carrinhos e quedas (duelo3d.js)
     // a bola pinga: cada pulo tem 42% da altura do anterior e dura menos, como bola de verdade. u: 0 a 1 do caminho
     const quica = u => { const [a, n, h] = u < .49 ? [0, .49, 1] : u < .81 ? [.49, .32, .42] : [.81, .19, .16], w = cl((u - a) / n, 0, 1); return h * 4 * w * (1 - w); };
     const anda = u => u < .49 ? u / .49 * .58 : u < .81 ? .58 + (u - .49) / .32 * .28 : .86 + (u - .81) / .19 * .14;   // perde velocidade em cada pingo
@@ -26,7 +29,7 @@
       const q = jog[k], s = q.s, d = Math.hypot(s.x - B.x, s.z - B.y), longe = d > 22, r = M.vel === "rapido" ? 1.35 : 1;
       toque(alto ? "cabeca" : "passe", E.k);
       const pula = !longe && !alto && d > 8 && Math.random() < .22;   // passe medio: de vez em quando vai pulando; quase sempre vai no chao
-      E = { modo: "voo", de: { x: B.x, z: B.y, h: B.h }, para: k, t: 0, dur: cl(d / ((longe ? 23 : pula ? 17 : 21) * r), .3, 1.6), arco: longe ? Math.min(4.2, d * .11) : pula ? cl(d * .11, 1.05, 2.1) : alto ? .5 : 0, cab: longe && !q.gk && ++N % 3 === 0, f: .6, sorte: Math.random(), l: 0, posse: 0 };
+      E = { modo: "voo", de: { x: B.x, z: B.y, h: B.h }, para: k, t: 0, dur: cl(d / ((longe ? 23 : pula ? 17 : 21) * r), .3, 1.6), fuga: !alto && d > 7 && Math.random() < .42 ? { x: r_(2, 4) * (k[0] === '0' ? 1 : -1), y: r_(-3, 3) } : null, arco: longe ? Math.min(4.2, d * .11) : pula ? cl(d * .11, 1.05, 2.1) : alto ? .5 : 0, cab: longe && !q.gk && ++N % 3 === 0, f: .6, sorte: Math.random(), l: 0, posse: 0 };
     }
     // ---------- lance do motor: cada trecho da bola ganha quem toca nela ----------
     function roteiro(R, jog, M) {
@@ -86,6 +89,7 @@
         else if (t === "defesa") E.k = Object.keys(jog).find(k => jog[k].gk && jog[k].l !== r.at && Math.hypot(jog[k].base.x - B.x, jog[k].base.z - B.y) < 9) || null;
       }
       if (R) noLance(jog, R); else livre(jog, M, dt);
+      D.olhar(jog);
       // gestos em andamento
       for (const k in jog) { const q = jog[k], g = q.ges, s = q.s; s.chu = s.cab = s.dom = s.pas = 0; if (g) { if (!g.fixo) g.u += dt * g.v; g.fixo = false; if (g.u >= 1) q.ges = null; else if (g.u > 0) { s[g.tipo] = g.u; s.pas = g.pas; } }
         // quem vai ate a bola corre; depois volta para o lugar dele sem salto
@@ -112,6 +116,7 @@
     }
     function livre(jog, M, dt) {
       const alvo = chaveDono(M), tem = k => k && jog[k];
+      if (D.A) { prep = null; return; }   // disputa em andamento: duelo3d manda nos dois e na bola
       if (E.modo === "voo") {
         const q = jog[E.para]; if (!q) { E = { modo: "solta", f: .6, l: 0, posse: 0 }; return; }
         const falta = E.dur - E.t; q.d.ang = rumo(q.s.x, q.s.z, B.x, B.y); if (falta < .1) q.d.ang = null; q.d.giro = 10;
@@ -120,16 +125,16 @@
       }
       if (E.modo === "solta") {
         prep = null; if (E.troca) { if ((E.troca.quando -= dt) > 0) return; B.x = E.troca.x; B.y = E.troca.z; B.h = 0; E.troca = null; B.salta = true; return; }
-        let k = tem(E.k) ? E.k : alvo; if (k && !tem(E.k) && jog[k]) { if (!jog[E.busca] || E.busca[0] !== k[0]) { let m = Math.hypot(jog[k].s.x - B.x, jog[k].s.z - B.y) - 4; E.busca = k; for (const j in jog) { const o = jog[j], d = Math.hypot(o.s.x - B.x, o.s.z - B.y); if (o.l === jog[k].l && !o.gk && d < m) { m = d; E.busca = j; } } } k = E.busca; }   // bola solta: vai o companheiro mais perto dela
-        const q = jog[k]; if (!q || M.apitou) return;   // depois do apito ninguem vai buscar a bola
+        let k = tem(E.k) ? E.k : alvo; if (k && !tem(E.k) && jog[k]) { if (!jog[E.busca] || E.busca[0] !== k[0]) { let m = Math.hypot(jog[k].s.x - B.x, jog[k].s.z - B.y) - 4; E.busca = k; for (const j in jog) { const o = jog[j], d = Math.hypot(o.s.x - B.x, o.s.z - B.y); if (o.l === jog[k].l && !o.gk && !o.livre && d < m) { m = d; E.busca = j; } } } k = E.busca; }   // bola solta: vai o companheiro mais perto dela
+        const q = jog[k]; if (!q || M.apitou) return; if (q.livre) { E.busca = null; E.k = null; return; }   // depois do apito ninguem vai buscar a bola
         const ang = rumo(q.s.x, q.s.z, B.x, B.y), p = mundo({ x: 0, z: 0, ang }, .6, 0), d = Math.hypot(B.x - q.s.x, B.y - q.s.z);
         if (d > .7) q.d.ang = ang; q.alvoOff = { x: B.x - p.x - q.base.x, z: B.y - p.z - q.base.z };
         if (d < 1 && B.h < .6) { E = { modo: "dono", k, f: d, l: 0, posse: 0 }; toque("busca", k); gesto(q, "dom", .3, .4); }
         return;
       }
       const q = jog[E.k]; if (!q) { E = { modo: "solta", f: .6, l: 0, posse: 0 }; prep = null; return; }
-      E.posse += dt;
-      if (!prep && tem(alvo) && alvo !== E.k && E.posse > .22) prep = { t: 0, k: alvo };
+      E.posse += dt; if (!prep) { const d = D.tentar(jog, M, E, tem(alvo) ? alvo : null, dt); if (d) return; }
+      if (!prep && tem(alvo) && alvo !== E.k && E.posse > .22 && !jog[alvo].livre) prep = { t: 0, k: alvo };
       if (prep) {
         const r = jog[prep.k]; if (!r || (alvo && alvo !== prep.k && prep.t < .06)) { prep = null; return; }
         prep.t += dt; q.d.ang = rumo(q.s.x, q.s.z, r.s.x, r.s.z); q.d.giro = 15;

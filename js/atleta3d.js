@@ -160,6 +160,8 @@
       usar(PR, .3 * f); girar(q, "coluna", a * .5); girar(q, "peito", a * .6); girar(q, "pescoco", a * .45); girar(q, "cabeca", a * .3);
       girar(q, "coxaL", -.25 * f); girar(q, "coxaR", .2 * f); girar(q, "canelaL", .7 * f); girar(q, "canelaR", 1.0 * f);
     }
+    if ((s.pit || s.rol) && MB.gestos3d) MB.gestos3d.inclinar(q, D, s.pit || 0, s.rol || 0);
+    const ar = s.mov && s.mov.w > .005 && MB.gestos3d ? MB.gestos3d.aplicar(q, D, s.mov) : null;   // carrinho, queda, drible (gestos3d.js)
     if (s.sen) alt.v = alt.v * (1 - s.sen) - 3.9 * s.sen;
     // da raiz para as pontas: giro e lugar de cada osso
     const R = o.R, P = o.p, d = o.dados;
@@ -174,6 +176,7 @@
       d[t] = R[r]; d[t + 1] = R[r + 3]; d[t + 2] = R[r + 6]; d[t + 3] = 0; d[t + 4] = R[r + 1]; d[t + 5] = R[r + 4]; d[t + 6] = R[r + 7]; d[t + 7] = 0; d[t + 8] = R[r + 2]; d[t + 9] = R[r + 5]; d[t + 10] = R[r + 8]; d[t + 11] = 0;
       for (let v = 0; v < 3; v++) d[t + 12 + v] = P[i * 3 + v] - (R[r + v * 3] * jx + R[r + v * 3 + 1] * jy + R[r + v * 3 + 2] * jz); d[t + 15] = 1;
     }
+    if (ar != null) { const y = MB.gestos3d.assentar(P, D) * s.mov.w + ar; for (let i = 0; i < n; i++) { P[i * 3 + 1] += y; d[i * 16 + 13] += y; } }   // o ponto mais baixo do corpo fica na grama
     o.tx.needsUpdate = true;
   };
   // ---------- onde o corpo encosta na bola (bola3d.js), na medida do campo: f a frente, l ao lado, h altura ----------

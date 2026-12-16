@@ -10,11 +10,13 @@
   let jog = {}, bola = null, sombraB = null, redes = [], foco = { x: 50, z: 32 }, chaveKit = "", qual = 1.5;
   const luzes = {};
   let sol = null, elenco = {}, vento = [];
+  const campo = { x: 40, y: 4, z: 32, ax: 55, az: 32 };
   let corre = null, corteCam = false, anel = null, marcado = null, fala = null;   // corre: onde cada um esta (corre3d.js); fala: ordem do tecnico no ar
   let plano = "tv", vistoR = null, buf = [], Q = null, cheia = false, capa = {}, tLeg = 0;   // plano: camera no ar; buf: quadros do lance; Q: replay no ar
   const medida = { n: 0, t0: 0, fps: 0, soma: 0, q: 0, lentos: 0 };
   const cl = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, u) => a + (b - a) * u;
   G.ligado = () => localStorage.getItem("mb-visao3d") === "sim";
+  const qualCam = () => localStorage.getItem("mb-cam3d") || "campo", noCampo = () => qualCam() === "campo";   // "Dentro do campo": atras da bola, olhando para o gol que o seu time ataca
   G.cortes = () => localStorage.getItem("mb-cam3d") !== "fixa" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   G.cheia = () => cheia;
   G.fps = () => medida.fps;
@@ -37,7 +39,7 @@
       const l2 = el.querySelector(".lance2d-bt:not(.v3d-bt):not(.v3d-extra)"); if (on && l2 && !MB.lance2d.ligado()) l2.click();   // sem os lances animados nao ha o que transmitir
       on ? ligar() : desligar(); rotulo();
     });
-    btCam = botao("v3d-extra v3d-cam", "TV: a câmera corta para perto do gol nos chutes. Fixa: sempre a câmera da lateral.", () => { localStorage.setItem("mb-cam3d", localStorage.getItem("mb-cam3d") === "fixa" ? "tv" : "fixa"); fimReplay(); plano = "tv"; rotulo(); });
+    btCam = botao("v3d-extra v3d-cam", "TV: a câmera corta para perto do gol nos chutes. Dentro do campo: você vê de trás da bola, perto dos jogadores. Fixa: sempre a câmera da lateral.", () => { const c = qualCam(); localStorage.setItem("mb-cam3d", c === "campo" ? "fixa" : c === "fixa" ? "tv" : "campo"); corteCam = true; fimReplay(); plano = "tv"; rotulo(); });
     btCheia = botao("v3d-extra v3d-cheia", "Tela cheia", () => telaCheia(!cheia));
     btPausa = botao("v3d-extra v3d-pausa", "Pausar ou continuar", () => { const b = document.getElementById("b-pausa"); if (b) b.click(); });
     el.append(bt, btCam, btCheia, btPausa); rotulo();
@@ -45,7 +47,7 @@
     if (G.ligado()) ligar();
   };
   const zerar = () => { plano = "tv"; vistoR = null; buf = []; Q = null; };
-  const rotulo = () => { if (!bt) return; bt.textContent = G.ligado() ? "Voltar ao 2D" : "Assistir na TV (3D)"; bt.classList.toggle("ativo", G.ligado()); btCam.textContent = "Câmera: " + (localStorage.getItem("mb-cam3d") === "fixa" ? "fixa" : "TV"); btCheia.textContent = cheia ? "Sair da tela cheia" : "Tela cheia"; };
+  const rotulo = () => { if (!bt) return; bt.textContent = G.ligado() ? "Voltar ao 2D" : "Assistir na TV (3D)"; bt.classList.toggle("ativo", G.ligado()); btCam.textContent = "Câmera: " + ({ fixa: "fixa", campo: "dentro do campo" }[qualCam()] || "TV"); btCheia.textContent = cheia ? "Sair da tela cheia" : "Tela cheia"; };
   const falhou = e => {
     console.warn("visao 3D", e); localStorage.setItem("mb-visao3d", "nao"); desligar(); rotulo();
     MB.ui.aviso("Este aparelho não conseguiu abrir a visão 3D. A partida segue no campinho 2D.");
@@ -292,7 +294,7 @@
   // aplica uma postura (ao vivo ou do replay). s: lugar, altura, direcao, deitado (goleiro), corrida, passada, bracos para cima, chute
   function vestir(q, s) {
     q.g.position.set(s.x, s.y, s.z); q.g.rotation.set(s.dei, s.ang, 0); q.so.position.set(s.x, 0.02, s.z); q.so.material.opacity = .3 / (1 + s.y * 2);
-    MB.atleta3d.pose(q.m, { amp: s.amp, fase: s.fase, fes: s.fes, chu: s.chu, cab: s.cab, dom: s.dom, pas: s.pas, dei: s.dei, id: q.id, vida: ult / 1000 });
+    MB.atleta3d.pose(q.m, { amp: s.amp, fase: s.fase, fes: s.fes, chu: s.chu, cab: s.cab, dom: s.dom, pas: s.pas, mov: s.mov, pit: s.pit, rol: s.rol, dei: s.dei, id: q.id, vida: ult / 1000 });
   }
   // nome em cima de quem participa do lance
   const etiqueta = n => { const tx = tela(256, 56, (c, w, h) => { c.font = "700 34px system-ui, sans-serif"; const lw = Math.min(w, c.measureText(n).width + 26); c.fillStyle = "rgba(8,12,18,.8)"; c.beginPath(); c.roundRect ? c.roundRect((w - lw) / 2, 2, lw, h - 4, 12) : c.rect((w - lw) / 2, 2, lw, h - 4); c.fill(); c.fillStyle = "#fff"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(n, w / 2, h / 2 + 2, w - 12); });
@@ -315,7 +317,7 @@
     if (R.t < R._tc - (R.e.origem === "falta" ? 0.2 : parada ? 0.45 : 0.3)) plano = "tv";
     else if (R._gol && d > 1) plano = M.vel !== "rapido" && d < 2.1 ? "torcida" : "festa";
     else if (!R._gol && d > 0.8) plano = M.vel !== "rapido" && d < 2.3 && !parada ? "banco" : "tv";   // a reacao de quem perdeu a chance
-    else plano = parada || R.e.longe ? "costas" : "gol";
+    else plano = noCampo() ? "tv" : parada || R.e.longe ? "costas" : "gol";   // dentro do campo: a jogada inteira sem trocar de camera
   }
   function iniciarReplay(R) {
     const ini = Math.max(buf[0].t, R._tc - 0.75), fim = Math.min(buf[buf.length - 1].t, R.chega + 0.45);
@@ -333,6 +335,11 @@
     let fov = 23; const tt = performance.now() / 1000, mao = plano === "tv" ? 0 : 1, qt = Q ? (Q.t - Q.ini) / Math.max(.1, Q.fim - Q.ini) : 0;
     if (plano === "bandeira" && estadio && bd) { const a = estadio.assistente(bd.i), s = bd.i === 1 ? 1 : -1; cam.position.set(a.x + 2.6, 2.1, a.z + s * 7.6); cam.lookAt(a.x - .2, 2.25, a.z); fov = 34; }
     else if (plano === "banco" && estadio && !RR) { const a = estadio.tecnico(fala.l), s = fala.l ? -1 : 1; cam.position.set(a.x + s * 4.2, 2, 5.2); cam.lookAt(a.x + s * .4, 1.7, -4); fov = 30; }
+    else if (noCampo() && !Q && (plano === "tv" || !RR)) {   // dentro do campo: na altura dos olhos, acompanha com atraso e nunca vira de lado
+      const s = M.lado === 1 ? -1 : 1, e = cam.aspect < 1, longe = e ? 15 : 12.5, bx = cl(B.x, 0, 100), px = cl(bx - s * longe, -5, 105), raso = cl((17 - (s > 0 ? bx : 100 - bx)) / 11, 0, 1), u = corteCam ? 1 : Math.min(1, dt * 3.2), w = corteCam ? 1 : Math.min(1, dt * 4.5);
+      campo.x += (px - campo.x) * u; campo.z += (32 + (B.y - 32) * .9 - campo.z) * u; campo.y += ((e ? 5 : 4) + raso * 6.5 - campo.y) * u; campo.ax += (bx + s * 5 - campo.ax) * w; campo.az += (B.y + (32 - B.y) * .12 - campo.az) * w; corteCam = false; foco.x = 50 + cl(bx - 50, -40, 40) * .9;
+      cam.position.set(campo.x, campo.y, campo.z); cam.lookAt(campo.ax, .9, campo.az); fov = e ? 52 : 46;
+    }
     else if (plano === "tv" || !RR) {   // camera principal: no alto da lateral, gira com a bola; o enquadramento nunca aproxima
       const u = corteCam ? 1 : Math.min(1, dt * 2.4), alvo = 50 + cl(B.x - 50, -40, 40) * 0.9;
       foco.x += (alvo - foco.x) * u; foco.z += (28 + (B.y - 32) * 0.42 - foco.z) * u; corteCam = false;
@@ -343,12 +350,13 @@
     else if (plano === "torcida") { if (RR.at) { cam.position.set(88 + Math.sin(tt * .5), 5.5, 16); cam.lookAt(117, 8.5, -11); } else { cam.position.set(20 + Math.sin(tt * .5), 5.5, 14); cam.lookAt(14, 8.5, -22); } fov = 30; }
     else if (plano === "banco" && estadio) { const a = estadio.tecnico(RR.at), s = RR.at ? -1 : 1; cam.position.set(a.x + s * 5.2, 1.9, 5.6); cam.lookAt(a.x + s * .5, 1.75, -5); fov = 31; }
     else if (plano === "replay") { const f = RR._de[1] > 32 ? -1 : 1; cam.position.set(X(17 - qt * 3), 1.9, 32 + f * 17); cam.lookAt(X(6.5 - qt * 2), 1.5, 32 + f * 1.5); fov = 31; }
-    if (mao) { cam.rotation.x += Math.sin(tt * 1.7) * .004 + Math.sin(tt * 4.3) * .0016; cam.rotation.y += Math.sin(tt * 1.3 + 2) * .005; }   // camera na mao, na beira do campo
-    if (cam.aspect < 1) fov = 2 * Math.atan(Math.tan(fov * Math.PI / 360) * (plano === "tv" ? 1.7 : 1.45)) * 180 / Math.PI;   // tela em pe: abre o quadro para caber o lance
+    if (G._olho) fov = G._olho(cam, B) || 30;   // testes
+    if (mao && !G._olho) { cam.rotation.x += Math.sin(tt * 1.7) * .004 + Math.sin(tt * 4.3) * .0016; cam.rotation.y += Math.sin(tt * 1.3 + 2) * .005; }   // camera na mao, na beira do campo
+    if (cam.aspect < 1) fov = 2 * Math.atan(Math.tan(fov * Math.PI / 360) * (plano === "tv" ? (noCampo() ? 1.3 : 1.7) : 1.45)) * 180 / Math.PI;   // tela em pe: abre o quadro para caber o lance
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
-    perto.visible = plano !== "tv"; 
+    const nc = plano === "tv" && noCampo(); perto.visible = plano !== "tv" || nc; 
     const autor = RR ? RR.at + "-" + M.P.t[RR.at].campo.findIndex(x => x.id === RR.e.jog) : "";
-    for (const k in jog) { const g = jog[k].g; jog[k].so.visible = g.visible = plano === "tv" || Math.hypot(g.position.x - cam.position.x, g.position.z - cam.position.z) > (plano === "replay" && k !== autor ? 9.5 : 3.2); }   // ninguem tapa a lente
+    for (const k in jog) { const g = jog[k].g; jog[k].so.visible = g.visible = plano === "tv" && !nc || Math.hypot(g.position.x - cam.position.x, g.position.z - cam.position.z) > (plano === "replay" && k !== autor ? 9.5 : nc ? 5 : 3.2); }   // ninguem tapa a lente
     const lx = plano === "tv" ? foco.x : RR ? RR.gx - dir * 14 : 50; sol.position.set(lx - 34, 78, 92); sol.target.position.set(lx, 0, 32);
     if (!(M.pausaUsuario || M.congelado)) { ventar(tt); fumacar(tt); }
     if (estadio) { const li = [0, 1].map(l => { const gx2 = l ? 0 : 100, ds = Object.values(jog).filter(q => q.l === 1 - l && q.s.x != null).map(q => Math.abs(gx2 - q.s.x)).sort((a, b) => a - b), d = ds[1] == null ? 20 : ds[1]; return l ? d : 100 - d; }); estadio.quadro(M.pausaUsuario || M.congelado ? 0 : dt, tt, RR && RR._gol && (Q ? Q.t > RR.chega : RR.t > RR.chega) ? RR.at : null, B, li); } papelPicado(RR, tt);
@@ -362,7 +370,7 @@
     const a = Q.buf[Q.i], b = Q.buf[Q.i + 1] || a, u = cl((Q.t - a.t) / Math.max(1e-4, b.t - a.t), 0, 1);
     for (const k in jog) {
       const p = a.j[k], n = b.j[k]; if (!p || !n) continue;
-      const s = {}; for (const c in p) s[c] = c === "ang" ? p.ang + volta(p.ang, n.ang) * u : lerp(p[c], n[c], u);
+      const s = {}; for (const c in p) s[c] = c === "mov" ? (u < .5 ? p.mov : n.mov) : c === "ang" ? p.ang + volta(p.ang, n.ang) * u : lerp(p[c], n[c], u);
       for (const c of ["chu", "cab", "dom"]) if (!p[c] || !n[c]) s[c] = 0;
       vestir(jog[k], s);
     }
@@ -402,7 +410,7 @@
     const pausa = !!(M.pausaUsuario || M.congelado), L = MB.lance2d && MB.lance2d.posicoes(), R = L ? MB.lance2d._estado() : null;
     if (MB.ordem3d) ouvir(); falar(R, pausa ? 0 : dt);
     bandeirar(R, pausa ? 0 : dt); dirigir(R);
-    if (!bolaV || bolaM !== M) { bolaM = M; corre = MB.corre3d(abre); fala = bd = null; for (const k in jog) jog[k].mv = null; bolaV = MB.bola3d(ESC, abre, (l, seLivre) => { if (seLivre && Q) return false; corteCam = true; vinheta(l); return true; }, corre, fundirImagem); MB.audio.prepararToques && MB.audio.prepararToques(); bolaV.som = t => { if (!Q && !document.hidden && MB.audio.toqueBola) MB.audio.toqueBola(t, plano !== "tv"); }; bolaV.x = (M.visB || { x: 50 }).x; bolaV.y = (M.visB || { y: 32 }).y; }
+    if (!bolaV || bolaM !== M) { bolaM = M; corre = MB.corre3d(abre); fala = bd = null; for (const k in jog) jog[k].mv = null; bolaV = MB.bola3d(ESC, abre, (l, seLivre) => { if (seLivre && Q) return false; corteCam = true; vinheta(l); return true; }, corre, fundirImagem); MB.audio.prepararToques && MB.audio.prepararToques(); bolaV.som = t => { if (!Q && !document.hidden && MB.audio.toqueBola) MB.audio.toqueBola(t, plano !== "tv" || noCampo()); }; bolaV.x = (M.visB || { x: 50 }).x; bolaV.y = (M.visB || { y: 32 }).y; }
     const aoVivo = bolaV, dv = pausa ? 0 : dt;
     if (dv) bolaV.abrir(jog, M, R);
     if (bolaV.salta) { bolaV.salta = false; corteCam = true; corre.saltar(jog, M, aoVivo); }
@@ -420,6 +428,10 @@
         const frente = q.l ? Math.PI : 0, od = q.d && q.d.ang, alvo = salto ? frente : od != null ? od : v > 2.5 && !gk ? Math.atan2(-dz, dx) : Math.atan2(-(aoVivo.y - p.y), aoVivo.x - p.x), g = Math.min(1, dt * 8), meu = bolaV.estado().modo === "dono" && bolaV.estado().k === k;
         if (!(meu && od == null && v <= 2.5)) s.ang += volta(s.ang, alvo) * Math.min(1, dt * (od != null ? q.d.giro : meu ? 5 : 8));   // parado com a bola no pe: nao gira atras dela
         s.amp += (Math.min(1, v / 9) - s.amp) * g; q.vel = (q.vel || 0) + (Math.min(v, 14) - (q.vel || 0)) * g; s.fase += dt * Math.min(2.9, q.vel / (ESC * lerp(MB.atleta3d.passo(false), MB.atleta3d.passo(true), cl((s.amp - .1) / .4, 0, 1))));
+        {   // peso: o corpo inclina para onde arranca, freia ou faz a curva
+          const vx = dt ? dx / dt : 0, vz = dt ? dz / dt : 0; if (Math.hypot(vx, vz) < 20) { q.avx = (q.avx || 0) + (vx - (q.avx || 0)) * Math.min(1, dt * 14); q.avz = (q.avz || 0) + (vz - (q.avz || 0)) * Math.min(1, dt * 14); q.lvx = (q.lvx || 0) + (q.avx - (q.lvx || 0)) * Math.min(1, dt * 4); q.lvz = (q.lvz || 0) + (q.avz - (q.lvz || 0)) * Math.min(1, dt * 4); }
+          const ax = (q.avx || 0) - (q.lvx || 0), az = (q.avz || 0) - (q.lvz || 0), c = Math.cos(s.ang), n = Math.sin(s.ang); s.pit = cl((ax * c - az * n) * .055, -.24, .3); s.rol = cl((ax * n + az * c) * .06, -.28, .28);
+        }
         if (!salto) q.lado = 0; else if (!q.lado) q.lado = q.ladoBola || Math.sign(dz);
         s.dei += ((q.lado || 0) * 1.2 - s.dei) * Math.min(1, dt * (salto ? 12 : 5));
         s.fes += ((festa || Math.abs(s.dei) > 0.3 ? 1 : 0) - s.fes) * Math.min(1, dt * 7);
@@ -436,7 +448,7 @@
     if (Q) { const q = Q; B = verReplay(dt, pausa); tRede = q.t - q.R.redeEm; gxRede = q.R.gx; if (q.t >= q.fim) { fimReplay(); B = aoVivo; } }
     B = { x: B.x, y: B.y, h: B.h };
     // bola: tamanho de verdade nas cameras de perto (22 cm para um jogador de 1,80 m); de longe um pouco maior, para dar para seguir
-    const eb = plano === "tv" ? (cv._w < 520 ? 0.4 : 0.32) : 0.29, alt = B.h || 0; bola.scale.setScalar(eb); sombraB.scale.setScalar(eb);
+    const eb = plano === "tv" && !noCampo() ? (cv._w < 520 ? 0.4 : 0.32) : 0.29, alt = B.h || 0; bola.scale.setScalar(eb); sombraB.scale.setScalar(eb);
     if (!pausa) { bola.rotation.z -= (B.x - bola.position.x) * 1.4; bola.rotation.x += (B.y - bola.position.z) * 1.4; }
     bola.position.set(B.x, 0.5 * eb + alt, B.y); sombraB.position.set(B.x, 0.06, B.y); sombraB.material.opacity = 0.42 / (1 + alt * 0.25);
     for (const o of redes) { const tt = o.x === gxRede ? tRede : -1; o.rede.scale.x = tt > 0 ? 1 + Math.sin(tt * 16) * Math.exp(-tt * 2.4) * 0.4 : 1; }

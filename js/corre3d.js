@@ -31,12 +31,13 @@
     C.onde = (k, t) => C.PL && C.PL.P[k] ? ponto(C.PL.P[k], t) : null;
     const por = (q, p, M, B) => { q.mv = { x: p[0], y: p[1], vx: 0, vy: 0 }; q.off = { x: 0, z: 0 }; q.lanceB = null; q.vel = 0; if (q.s) { q.s.x = null; q.s.ang = Math.atan2(-((B ? B.y : 32) - p[1]), (B ? B.x : 50) - p[0]); } };
     // depois de um corte de imagem: todos ja no lugar deles
-    C.saltar = (jog, M, B) => { for (const k in jog) por(jog[k], lugar(M, k), M, B); };
+    C.saltar = (jog, M, B) => { if (B && B.duelo) B.duelo.parar(jog); for (const k in jog) por(jog[k], lugar(M, k), M, B); };
     // A BOLA E UM IMA (PROMPT_DEVS_bola_ima.md, 16/12: "os jogadores sempre vao atras dela e nao fogem dela"). Bola rolando: quem recebe vem ao
     // encontro do passe; o marcador mais perto aperta e outros dois fecham atras dele; dois companheiros encostam para receber; o resto do
     // bloco se aproxima, e perto da bola ninguem corre para longe dela. Devolve o destino de cada um (no campo, como M.pos2d).
     const campoY = (x, z) => { let a = -12, b = 76; for (let i = 0; i < 14; i++) { const m = (a + b) / 2; if (abre(x, m) < z) a = m; else b = m; } return (a + b) / 2; };
     const semFugir = (p, v, bx, by, f, r0, r1) => { const dx = bx - v.x, dy = by - v.y, d = Math.hypot(dx, dy); if (d < .5 || d > r1) return; const r = ((p[0] - v.x) * dx + (p[1] - v.y) * dy) / d; if (r < 0) { const w = f * (d < r0 ? 1 : (r1 - d) / (r1 - r0)); p[0] -= dx / d * r * w; p[1] -= dy / d * r * w; } };
+    const cl_ = (v, a, b) => Math.max(a, Math.min(b, v));
     C.papel = {};
     const ima = (jog, M, B) => {
       const E = B && B.estado && B.estado(), dk = E && (E.modo === "dono" ? E.k : E.modo === "voo" ? E.para : E.k || E.busca || (M.dono && M.dono.l + "-" + M.dono.i));
@@ -44,16 +45,17 @@
       const voo = E.modo === "voo", bx = B.x, by = campoY(B.x, B.y), px = voo ? jog[dk].mv.x : bx, py = voo ? jog[dk].mv.y : by, la = +dk[0], velho = C.papel, papel = C.papel = {}, T = {};
       for (const l of [0, 1]) {
         const at = l === la, L = [];
-        for (const k in jog) { const q = jog[k], x = x_(M, k); if (+k[0] !== l || q.gk || k === dk || !q.mv || !x || x.saiu) continue; L.push({ k, d: Math.hypot(q.mv.x - px, q.mv.y - py) - (velho[k] ? 2.5 : 0) }); }
+        for (const k in jog) { const q = jog[k], x = x_(M, k); if (+k[0] !== l || q.gk || k === dk || !q.mv || !x || x.saiu || q.livre) continue; L.push({ k, d: Math.hypot(q.mv.x - px, q.mv.y - py) - (velho[k] ? 2.5 : 0) }); }
         L.sort((a, b) => a.d - b.d).slice(0, at ? 2 : 3).forEach((o, n) => { if (o.d < (at ? 34 : n ? 26 : 99)) papel[o.k] = (at ? "apoio" : "marca") + (n + 1); });
       }
       for (const k in jog) {
         const q = jog[k], v = q.mv; if (q.gk || !v) continue;
         const l = +k[0], at = l === la, p = lugar(M, k), pl = papel[k], gx = l ? 100 : 0;
         if (k === dk) {
-          if (voo) { const dx = bx - v.x, dy = by - v.y, d = Math.hypot(dx, dy) || 1, a = Math.min(2.2, d * .3); p[0] = v.x + dx / d * a; p[1] = v.y + dy / d * a; }   // vem buscar o passe
+          if (voo && E.fuga) { const z = E.fugaP = E.fugaP || [cl_(v.x + E.fuga.x, 2, 98), cl_(v.y + E.fuga.y, 2, 62)]; p[0] = z[0]; p[1] = z[1]; }   // passe no espaco: corre para ele
+          else if (voo) { const dx = bx - v.x, dy = by - v.y, d = Math.hypot(dx, dy) || 1, a = Math.min(2.2, d * .3); p[0] = v.x + dx / d * a; p[1] = v.y + dy / d * a; }   // vem buscar o passe
           else if (E.modo === "solta") { p[0] = bx; p[1] = by; }
-          T[k] = [p, voo ? .7 : .5, E.modo === "solta" ? .4 : 1]; continue;
+          T[k] = [p, voo ? (E.fuga ? .4 : .7) : .5, E.modo === "solta" ? .4 : 1]; continue;
         }
         if (pl && !at) {   // entre a bola e o gol dele
           const n = +pl[5], ux = gx - px, uy = 32 - py, u = Math.hypot(ux, uy) || 1, r = n === 1 ? 2 : n === 2 ? 5.5 : 8.5, sl = n === 1 ? 0 : (n === 2 ? 1 : -1) * (velho[k] === pl && q.ladoIma || (q.ladoIma = (v.y > py ? 1 : -1) * (n === 2 ? 1 : -1))) * (n === 2 ? 3.5 : 5);
@@ -73,12 +75,14 @@
       return T;
     };
     C.mover = (jog, M, R, dt, seg, B) => {
+      const DU = B && B.duelo; if (DU) { if (R && C.PL && C.PL.R === R && !R._limpo) { R._limpo = true; if (!["falta", "amarelo", "vermelho"].includes(R.e.tipo)) DU.parar(jog, C.PL.ess); } DU.passo(jog, M, R, dt); }
       const IM = R ? null : ima(jog, M, B);
       const PL = C.PL && C.PL.R === R ? C.PL : null; let cortou = false;
       if (!R) C.PL = null;
-      if (PL && PL.corte && !PL.feito && R.t >= PL.tc) { PL.feito = cortou = true; for (const k in jog) por(jog[k], PL.P[k] ? ponto(PL.P[k], R.t) : lugar(M, k), M, B); }
+      if (PL && PL.corte && !PL.feito && R.t >= PL.tc) { PL.feito = cortou = true; if (B && B.duelo) B.duelo.parar(jog); for (const k in jog) por(jog[k], PL.P[k] ? ponto(PL.P[k], R.t) : lugar(M, k), M, B); }
       for (const k in jog) {
         const q = jog[k]; if (!q.mv) { const v = M.vis && M.vis[k], p = v ? [v.x, v.y] : lugar(M, k); q.mv = { x: p[0], y: p[1], vx: 0, vy: 0 }; }
+        if (DU && DU.mover(q, dt)) { q.fim = null; continue; }
         const v = q.mv, vm = VM * rap(M, k) * (M.vel === "rapido" && !R ? 1.25 : 1), ess = PL && PL.ess.has(k), o = PL && PL.P[k];
         let p, T = .8, lim = vm;
         if (o && (!PL.corte || PL.feito)) { p = ponto(o, R.t); T = PL.corte ? .16 : .35; lim = vm * 1.25; if (ess) { T = .12; lim = 30; const d = PL.de[k]; if (d && !PL.corte) { const w = 1 - sua(R.t / .7); p[0] += d[0] * w; p[1] += d[1] * w; } } }

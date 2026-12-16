@@ -210,12 +210,13 @@ MB.audio = (() => {
 
   // ---- toque na bola (15/12, sons do Ricardo): chute, passe, dominio, conducao e cabecada, na hora do contato (bola3d.js) ----
   // Web Audio, e nao new Audio(): sem atraso entre o pe e o som. Cada toque sai um pouco mais grave ou agudo, para nao soar repetido.
-  const TOQUE = { chute: ["bola_chute", .62, 1], passe: ["bola_passe", .42, 1], cabeca: ["bola_passe", .4, .78], dominio: ["bola_passe", .17, .9], conducao: ["bola_passe", .1, 1.1], busca: ["bola_passe", .1, .95], quique: ["bola_passe", .13, .72], defesa: ["bola_passe", .5, .66], bloqueio: ["bola_chute", .35, 1.1] };
+  const TOQUE = { chute: ["bola_chute", .62, 1], passe: ["bola_passe", .42, 1], cabeca: ["bola_passe", .4, .78], dominio: ["bola_passe", .17, .9], conducao: ["bola_passe", .1, 1.1], busca: ["bola_passe", .1, .95], quique: ["bola_passe", .13, .72], defesa: ["bola_passe", .5, .66], bloqueio: ["bola_chute", .35, 1.1], disputa: ["bola_passe", .48, .7], queda: ["bola_chute", .3, .42], carrinho: ["grama", .5, 1] };   // grama: chiado do deslize, feito aqui mesmo
   let cxT = null, saiT = null; const bufT = {};
   A.prepararToques = () => {
     if (cxT) { if (cxT.state === "suspended") cxT.resume().catch(() => {}); return; }
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     cxT = new C(); saiT = cxT.createGain(); saiT.connect(cxT.destination);
+    { const n = Math.floor(cxT.sampleRate * .75), b = cxT.createBuffer(1, n, cxT.sampleRate), d = b.getChannelData(0); let g = 0, h = 0; for (let i = 0; i < n; i++) { const u = i / n, r = Math.random() * 2 - 1; g += (r - g) * .22; h += (g - h) * .04; d[i] = (g - h) * 1.5 * Math.min(1, u / .06) * Math.pow(1 - u, 1.6); } bufT.grama = b; }
     for (const n of ["bola_chute", "bola_passe"]) fetch(`sons/${n}.wav`).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => cxT.decodeAudioData(b, ok, no))).then(b => bufT[n] = b).catch(() => {});
   };
   A.toqueBola = (tipo, perto) => {   // perto: camera na beira do campo, o toque chega mais forte
