@@ -22,12 +22,12 @@
     return true;
   }).catch(() => false);
   // sem um clipe proprio para o lance, vale outro que mostre a mesma reacao
-  const RESERVA = { fim_vitoria: ["gol_favor"], fim_derrota: ["gol_contra"], susto: ["reclamacao"] };
+  const RESERVA = { fim_vitoria: ["gol_favor"], fim_derrota: ["gol_contra"], susto: ["reclamacao"], tecnico_rival: ["tecnico"], lance_a_lance: ["tecnico"] };
   // ou um trecho do clipe do tecnico em que ele esta com a cara certa (preparar_videos.py, MOMENTOS).
   // Nunca o tecnico dando instrucao numa hora de reagir: se nao houver trecho que sirva, a cena nao usa video.
   const HUMOR = { tecnico: ["ordem"], substituicao: ["ordem"], reclamacao: ["bronca"], susto: ["bronca", "tenso"], quase: ["quase", "tenso"], var: ["tenso"], gol_contra: ["tenso"],
     gol_favor: ["feliz"], fim_vitoria: ["feliz"], fim_derrota: ["tenso"], fim_empate: ["tenso"], repouso: ["tenso", "ordem"],
-    cobra_juiz: ["bronca"], pede_calma: ["ordem", "tenso"], orienta: ["ordem"], lamenta: ["tenso"], inconforma: ["bronca", "tenso"], alivio: ["tenso", "ordem"] };
+    lance_a_lance: ["ordem", "tenso"], cobra_juiz: ["bronca"], pede_calma: ["ordem", "tenso"], orienta: ["ordem"], lamenta: ["tenso"], inconforma: ["bronca", "tenso"], alivio: ["tenso", "ordem"] };
   // perfil do tecnico escolhido pelo jogador (carreira): troca o conjunto de clipes do tecnico dele em qualquer clube
   // ELENCO (elenco_tecnicos.py): tecnicos ficticios em 6 reacoes, um para cada jeito de rosto do editor. Os campos sao os de MB.AV_OPCOES.
   // Regra de ouro: quem aparece na beira do campo e sempre quem o jogador escolheu ou montou, nunca um tecnico qualquer.
@@ -57,8 +57,8 @@
   // escolha guardada (S.tecnico.vp): "auto" = parecido com o rosto montado, "clube" = os clipes do clube (so no PC de quem tem), ou um tecnico pelo nome.
   // Sem escolha: os clipes do clube, se existirem neste aparelho; senao, o parecido com o rosto.
   const temClube = () => !!(porId && Object.keys(porId).length);
-  const quem = t => { const v = t && t.vp; return tem(perfis, v) || tem(ELENCO, v) ? v : v !== "auto" && temClube() ? null : V.parecido(t && t.ap); };
-  V.escolha = () => { const S = MB.app && MB.app.S; return (S && S.tecnico ? S.tecnico.vp : localStorage.getItem("mb-tec-vp")) || (temClube() ? "clube" : "auto"); };
+  const quem = t => { const v = t && t.vp; return tem(perfis, v) || tem(ELENCO, v) ? v : v === "clube" && temClube() ? null : V.parecido(t && t.ap); };
+  V.escolha = () => { const S = MB.app && MB.app.S; return (S && S.tecnico ? S.tecnico.vp : localStorage.getItem("mb-tec-vp")) || "auto"; };
   V.escolher = k => { const S = MB.app && MB.app.S; if (S && S.tecnico) S.tecnico.vp = k; localStorage.setItem("mb-tec-vp", k); };
   // o que vai para o aparelho do amigo: ele nao tem os clipes do clube, entao recebe o parecido
   V.paraAmigo = t => ({ ap: t.ap || null, vp: quem(t) || V.parecido(t.ap) });
@@ -73,11 +73,12 @@
     const pf = perfis[perfil], c = porId && porId[clube], cats = [cat].concat(RESERVA[cat] || []), hs = HUMOR[cat] || [];
     const fontes = pf ? [[(pf.clubes || {})[clube], (pf.momentosClube || {})[clube]], [pf.geral, pf.momentos]]
       : [c && [semFora((c.contra || {})[rival])], c && [c.clipes, c.momentos], cat !== "tecnico_rival" && padrao && [padrao.geral, padrao.momentos]].filter(Boolean);
+    const pode = x => x && (!x.quem || x.quem === "generico" || x.quem === perfil);   // rosto do Ricardo (ou do tecnico negro) so com o avatar dele escolhido; vale p/ video e poster
     for (const [cl, mo] of fontes) {
       // gol e fim de jogo: a cena inteira da festa; nos outros lances, o trecho certo
-      if (cat !== "tecnico") for (const k of cats) if (cl && cl[k] && !(cl[k].recorte && hs.some(h => mo && mo[h]))) return cl[k];   // recortado: o trecho marcado, em que ele nao sai do quadro
-      for (const h of hs) if (mo && mo[h]) return Object.assign({ humor: h }, mo[h]);
-      if (cat === "tecnico" && cl && cl.tecnico && !mo) return cl.tecnico;
+      if (cat !== "tecnico") for (const k of cats) if (cl && pode(cl[k]) && !(cl[k].recorte && hs.some(h => mo && mo[h]))) return cl[k];   // recortado: o trecho marcado, em que ele nao sai do quadro
+      for (const h of hs) if (mo && pode(mo[h])) return Object.assign({ humor: h }, mo[h]);
+      if ((cat === "tecnico" || cat === "lance_a_lance") && cl && pode(cl.tecnico) && !mo) return cl.tecnico;
     }
     return null;
   };
@@ -104,7 +105,7 @@
     casa = M ? M.lado === 0 && !M.jogo.neutro : !!emCasa;
     if (!porId || V.modo() === "nao" || soFoto()) return [];
     const quer = new Map(), poe = x => { if (x && x.fotos) x.fotos.forEach(f => { new Image().src = "videos/" + f; }); else if (x) quer.set(x.video, x); };
-    for (const k of ["entrada", "confronto", "tecnico", "gol_favor", "gol_contra", "substituicao", "reclamacao", "var", "fim_vitoria", "fim_derrota", "fim_empate", "quase", "susto", "grito", "encarada"]) poe(V.clipe(meu, k, rival, perfilMeu()));
+    for (const k of ["entrada", "confronto", "tecnico", "lance_a_lance", "gol_favor", "gol_contra", "substituicao", "reclamacao", "var", "fim_vitoria", "fim_derrota", "fim_empate", "quase", "susto", "grito", "encarada"]) poe(V.clipe(meu, k, rival, perfilMeu()));
     if (M && aoVivo()) for (const k of ["tecnico", "gol_favor", "substituicao", "reclamacao", "quase"]) poe(clipeRival(k)); else poe(V.clipe(rival, "tecnico_rival", meu));
     for (const [k, p] of blobs) if (!quer.has(k)) { blobs.delete(k); p.then(u => u && URL.revokeObjectURL(u)); }
     for (const x of quer.values()) baixar(x);
@@ -124,7 +125,7 @@
   function quadro(l, x, semRosto, o = {}) {
     const c = clubeDe(l);
     return `<div class="vp-quadro" style="--c1:${c.cor1};--c2:${escuro(c.cor2)}"><div class="vp-estadio"></div>
-      ${x && x.fotos ? `${semRosto ? "" : `<div class="vp-brasao">${MB.ui.escudo(c, 150)}</div>`}<div class="vp-fig vp-f-${x.pose}">${x.fotos.map((f, i, l) => `<img class="vp-rec${l.length > 1 ? ` vp-p${i}` : ""}" src="videos/${f}" alt="">`).join("")}</div>` : o.duelo && !x ? `<div class="vp-emblema">${MB.ui.escudo(c, 150)}</div>` : x && x.recorte ? `${semRosto ? "" : `<div class="vp-brasao">${MB.ui.escudo(c, 150)}</div>`}<img class="vp-rec" src="videos/${x.poster}" alt="">${o.parado ? "" : `<canvas class="vp-rec" width="480" height="854"></canvas><video class="vp-fonte" muted playsinline></video>`}` : x && o.parado ? `<img class="vp-foto" src="videos/${x.poster}" alt="">` : x ? `<video muted playsinline disablepictureinpicture poster="videos/${x.poster}"></video>` : o.craque ? `<div class="vp-rosto vp-craque">${MB.avatar(o.craque, c, 190)}</div>` : semRosto ? `<div class="vp-emblema">${MB.ui.escudo(c, 96)}</div>` : `<div class="vp-rosto">${rosto(l, 130)}</div>`}</div>`;
+      ${x && x.fotos ? `${semRosto ? "" : `<div class="vp-brasao">${MB.ui.escudo(c, 150)}</div>`}<div class="vp-fig vp-f-${x.pose}">${x.fotos.map((f, i, l) => `<img class="vp-rec${l.length > 1 ? ` vp-p${i}` : ""}" src="videos/${f}" alt="">`).join("")}</div>` : o.duelo && !x ? `<div class="vp-emblema">${MB.ui.escudo(c, 150)}</div>` : x && x.recorte ? `${semRosto ? "" : `<div class="vp-brasao">${MB.ui.escudo(c, 150)}</div>`}<img class="vp-rec" src="videos/${x.poster}" alt="">${o.parado ? "" : `<canvas class="vp-rec" width="480" height="854"></canvas><video class="vp-fonte" muted playsinline></video>`}` : x && o.parado ? `<img class="vp-foto${x.quem ? " vp-inteiro" : ""}" src="videos/${x.poster}" alt="">` : x ? `<video class="${x.quem ? "vp-inteiro" : ""}" muted playsinline disablepictureinpicture poster="videos/${x.poster}"></video>` : o.craque ? `<div class="vp-rosto vp-craque">${MB.avatar(o.craque, c, 190)}</div>` : semRosto ? `<div class="vp-emblema">${MB.ui.escudo(c, 96)}</div>` : `<div class="vp-rosto">${rosto(l, 130)}</div>`}</div>`;
   }
   const sigla = l => { const c = clubeDe(l); return `${MB.ui.escudo(c, 18)}<b>${MB.esc(MB.siglaClube(c))}</b>`; };
   const placarHtml = () => `<div class="vp-placar">${sigla(0)}<span class="vp-gols"></span>${sigla(1)}<span class="vp-min"></span><small>${MB.esc(MB.COMP_NOMES[M.jogo.comp] || "")}</small></div>`;
@@ -157,7 +158,7 @@
     if (o.parado || soFoto()) return;
     vids.forEach((v, i) => {
       const x = clipes.filter(c => c && c.video)[i], ini = x.t ? x.t[0] : 0, fim = x.t ? x.t[1] : Infinity;
-      v.muted = true; v.loop = false;   // a reacao acontece uma vez; no fim fica no ultimo quadro
+      v.muted = true; v.loop = !!o.loop; if (o.loop) v.classList.add("vp-loop");   // reacao acontece uma vez; o lance a lance ambiente fica em loop
       const parar = () => { v.dataset.parou = 1; v.pause(); };
       v.onerror = () => { v.remove(); mostrar(); };
       v.onended = parar;
@@ -213,7 +214,13 @@
     const p = $("vp-painel"); if (!p || !M) return;
     if (!forca && p.lastElementChild && p.lastElementChild.classList.contains("parado")) return;   // ja esta em repouso
     const L = animo(), [cat, sub] = forca ? L[++voltaRep % L.length] : L[0]; if (!forca) voltaRep = 0;
-    const perfil = perfilMeu(), x = V.clipe(idDe(M.lado), tem(ELENCO, perfil) ? cat : "repouso", idDe(1 - M.lado), perfil);
+    const perfil = perfilMeu(), amb = !tem(ELENCO, perfil) && V.clipe(idDe(M.lado), "lance_a_lance", idDe(1 - M.lado), perfil);
+    if (amb && amb.video && amb.quem && !soFoto()) {   // lance a lance: imagem da transmissao em loop ate um evento interromper
+      repEm = performance.now(); repDur = 1e9;
+      desenhar(p, { lado: M.lado, x: amb, loop: true, titulo: nomeTec(M.lado), sub: "Lance a lance" });
+      return;
+    }
+    const x = V.clipe(idDe(M.lado), tem(ELENCO, perfil) ? cat : "repouso", idDe(1 - M.lado), perfil);
     if (x && x.fotos) { x.fotos = x.fotos.slice(0, 1); x.poses = x.poses.slice(0, 1); }
     repEm = performance.now(); repDur = (cat === "anda" ? 14000 : 8000) + Math.random() * 4000;
     desenhar(p, { lado: M.lado, x, parado: true, titulo: nomeTec(M.lado), sub: x && x.fotos ? sub : clubeDe(M.lado).nome });
@@ -263,7 +270,7 @@
     // classico: os dois tecnicos se encaram perto do fim do 1o tempo, uma vez por jogo
     if (!cena && anda && M.rodando && !M.encarou && M.vel !== "rapido" && M.relogio >= 41 && M.relogio < 45 && V.clipe(idDe(M.lado), "encarada", idDe(1 - M.lado), perfilMeu()))
       M.encarou = tocar({ cat: "encarada", lado: M.lado, prio: 2, dur: 5, titulo: `${nomeTec(M.lado)} × ${nomeTec(1 - M.lado)}`, sub: "Clima quente entre os técnicos" });
-    if (!cena && anda && ag - repEm > repDur && M.vel !== "rapido") {
+    if (!cena && anda && ag - repEm > repDur && M.vel !== "rapido" && !$("vp-painel").querySelector("video.vp-loop")) {
       const p = $("vp-painel").lastElementChild;
       if (p && p.querySelector(".vp-fig")) repouso(true);
       else if (ag - repEm > 6000 && ag - ultFim > 4500) { repEm = ag; tocar({ cat: "tecnico", lado: M.lado, prio: .5, dur: 4.5, titulo: nomeTec(M.lado), sub: "Orienta o time" }); }   // tecnico em video: toca o trecho dele dando instrucao
@@ -331,7 +338,7 @@
     } else if (e.tipo === "var") {
       // a decisao foi boa para quem? gol ou penalti anulado e cartao que vira vermelho prejudicam o time do lance; penalti marcado e vermelho revisto ajudam
       const ajudou = /é pênalti|revisto|validado/i.test(e.varTit || ""), bom = ajudou === meu;
-      tocar(Object.assign({ ev: e, cat: bom ? "alivio" : "inconforma", lado: M.lado, prio: 3, dur: 5, selo: "VAR" }, eu, { titulo: e.varTit || "VAR: gol anulado", sub: bom ? `Decisão a favor do ${clubeDe(M.lado).curto}` : `${nomeTec(M.lado)} não se conforma` }));
+      tocar(Object.assign({ ev: e, cat: V.clipe(idDe(M.lado), "var", idDe(1 - M.lado), perfilMeu()) ? "var" : bom ? "alivio" : "inconforma", lado: M.lado, prio: 3, dur: 5, selo: "VAR" }, eu, { titulo: e.varTit || "VAR: gol anulado", sub: bom ? `Decisão a favor do ${clubeDe(M.lado).curto}` : `${nomeTec(M.lado)} não se conforma` }));
     } else if (e.origem === "penalti" && e.tipo !== "gol") tocar(Object.assign({ ev: e, cat: meu ? "quase" : "alivio", lado: M.lado, prio: 3, dur: 4.8, selo: "PÊNALTI" }, eu, meu ? { titulo: "Perdeu o pênalti!", sub: craque(e) } : { titulo: e.tipo === "defesa" ? "Pegou o pênalti!" : "Pênalti para fora!", sub: `O ${clubeDe(M.lado).curto} segue vivo` }));
     else if (e.tipo === "falta" && !aoVivo()) tocar(Object.assign({ ev: e, cat: meu ? "pede_calma" : "cobra_juiz", lado: M.lado, prio: 1, dur: 3.8 }, eu, { sub: meu ? `Falta do ${c.curto}: pede calma` : "Falta sofrida: cobra cartão do juiz" }));
     else if (e.tipo === "escanteio" && !aoVivo()) tocar(Object.assign({ ev: e, cat: "orienta", lado: M.lado, prio: 1, dur: 3.6 }, eu, { sub: meu ? "Escanteio: manda os zagueiros para a área" : "Escanteio contra: acerta a marcação" }));
@@ -389,10 +396,10 @@
       let k = V.escolha(), atual = Object.assign({}, ap);
       const r = orig.call(this, ap, clube, a => { if (porId) V.escolher(k); return aoEscolher(a); }, aoFechar);
       const corpo = $("ro-corpo"); if (!corpo || !porId) return r;
-      const c = clube || { cor1: "#39424f", cor2: "#39424f" }, meu = temClube() && V.clipe(clube ? clube.id : 0, "repouso");
+      const c = clube || { cor1: "#39424f", cor2: "#39424f" }, meu = temClube() && V.clipe(clube ? clube.id : 0, "tecnico");
       const auto = () => { const p = V.parecido(atual); return tem(ELENCO, p) ? foto(p, "tenso") : V.clipe(0, "repouso", 0, p).poster; };
       const lista = [{ k: "auto", nome: "Parecido com o meu rosto", foto: auto() }]
-        .concat(meu ? [{ k: "clube", nome: "Técnico 1", foto: meu.poster, vid: 1 }] : [])
+        .concat(meu && meu.quem === "generico" ? [{ k: "clube", nome: "Técnico do clube", foto: meu.poster, vid: 1 }] : [])
         .concat(Object.keys(ELENCO).map(e => ({ k: e, foto: foto(e, "tenso") })), V.perfis().map(p => ({ k: p.k, foto: p.foto.replace(/^videos\//, ""), vid: 1 })));
       lista.forEach((p, i) => { if (!p.nome) p.nome = `Técnico ${i}`; });
       corpo.insertAdjacentHTML("beforebegin", `<div class="vp-escolha"><h3>Quem aparece na beira do campo</h3><p class="peq suave">O técnico que reage aos lances. Monte o seu rosto mais abaixo e ele acompanha, ou toque direto em um destes.</p><div>${lista.map(p => `<button data-vpf="${p.k}"><span style="--c1:${c.cor1};--c2:${escuro(c.cor2)}"><img src="videos/${p.foto}" alt="" loading="lazy">${p.vid ? "<i>vídeo</i>" : ""}</span>${MB.esc(p.nome)}</button>`).join("")}</div></div>`);
