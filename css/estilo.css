@@ -1296,6 +1296,8 @@ a.r8-sum { color: inherit; text-decoration: underline dotted; text-underline-off
 .vp-craque { align-items: flex-end; padding-bottom: 8%; } .vp-craque > * { border-radius: 0; box-shadow: none; }
 .vp-quadro { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; }
 .vp-quadro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 16%; }
+/* clipes do pacote (720x732 antigos, 720x1280 novos): inteiros, sem esticar nem cortar o rosto; o estadio nas cores do clube preenche o resto */
+.vp-quadro video.vp-inteiro, .vp-foto.vp-inteiro { object-fit: contain; object-position: 50% 50%; }
 #vp-arena .vp-quadro video { object-position: 50% 24%; }
 .vp-cena.parado .vp-foto { filter: saturate(.75) brightness(.72); }
 .vp-estadio { position: absolute; inset: 0; background: linear-gradient(115deg, color-mix(in srgb, var(--c1) 70%, transparent), color-mix(in srgb, var(--c2) 60%, transparent)), url(../img/estadio.jpg) center / cover; animation: vp-zoom 14s ease-in-out infinite alternate; }
